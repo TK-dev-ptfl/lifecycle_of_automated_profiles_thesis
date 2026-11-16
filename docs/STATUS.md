@@ -63,7 +63,7 @@ phase ran long; the experiment phase has not started.
 | Pipeline | State | Gap |
 |---|---|---|
 | Email creation (Tuta) | ✅ | Works end to end with a human solving the CAPTCHA. |
-| 3.5.1 Reddit creation | 🟡 | Steps 1–7 in `pipelines/reddit/` (homepage → humanity check → signup → email → submit → **manual** wait for verification). Missing: thesis steps 7–9 (read code from mailbox, username/password, save session to DB, create `Bot` row, register in monitoring). **Not reachable from the API, the scheduler or the UI**; only from tests. |
+| 3.5.1 Reddit creation | 🟡 | Steps 1–7 in `pipelines/reddit/` (homepage → humanity check → signup → email → submit → **manual** wait for verification). Missing: thesis steps 7–9 (read code from mailbox, username/password, save session to DB, create `Bot` row, register in monitoring). **Not reachable from the API, the scheduler or the UI**; only from tests. Manual route: `app/pipelines/reddit/manual.py`, run from Pipelines → Reddit → ✋ Manual Creation (`/api/pipelines/reddit/manual`) or `backend/scripts/manual_account.py`; opens a persona's proxied, fingerprinted, persistent browser for a person to sign up by hand, then saves the account as a `Bot` row (identity, proxy, mailbox linked). |
 | 3.5.2 Warm-up | ❌ | Nothing implemented. Table 3.3 schedule is not encoded anywhere. |
 | "three pipelines" | ⚠️ | 3.5 says three, lists two. |
 

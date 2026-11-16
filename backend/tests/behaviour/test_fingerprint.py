@@ -90,8 +90,10 @@ def test_binding_takes_the_real_browser_and_drops_the_headless_marker():
     assert "Headless" not in fp.user_agent
     assert "Chrome/154.0.0.0" in fp.user_agent
     assert fp.browser_version == "154.0.8037.99"
-    # Cores and memory are the host's: a worker reports them natively.
-    assert (fp.hardware_concurrency, fp.device_memory) == (12, 8)
+    # Cores are the persona's, capped at the host's (the page patch presents
+    # them in pages and workers); memory stays the host's (client hint).
+    assert fp.hardware_concurrency == min(fp.cores_draw, 12)
+    assert fp.device_memory == 8
 
 
 def test_launch_flags_switch_off_the_webdriver_flag_and_set_languages():

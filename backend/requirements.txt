@@ -12,6 +12,10 @@ python-multipart==0.0.9
 arq==0.25.0
 redis==5.0.4
 httpx==0.27.0
+# Own DevTools connection for patching workers (app/behaviour/worker_patch.py).
+websockets==17.1
+# Reads the MaxMind GeoLite2 database (app/services/ip_geo.py).
+maxminddb==2.6.2
 pytest==8.2.0
 pytest-asyncio==0.23.6
 anyio==4.3.0

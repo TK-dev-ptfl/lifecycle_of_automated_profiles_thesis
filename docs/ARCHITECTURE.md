@@ -76,7 +76,11 @@ Four parts, each usable alone (package docstring in `app/behaviour/__init__.py`)
 | `executor.py` | **How**: `Actor` pursues goals in an environment with a profile. |
 | `primitives/` | One physical act each: mouse paths, keystroke rhythm, wheel notches, timing distributions. |
 | `adapters/` | `SimulatedEnvironment` (in-memory, virtual clock) and `PlaywrightEnvironment` (real page). |
-| `fingerprint.py` | What the machine says about itself, derived per identity; rules: coherence over randomness, only claim what the engine backs up in every frame and worker. |
+| `fingerprint.py` | What the machine says about itself, derived per identity; rules: coherence over randomness, only claim what the engine backs up in every frame and worker. `host_screen()` + `max_screen` keep a headed window's screen within the real monitor. |
+| `worker_patch.py` | Installs the page patch in every dedicated, shared and service worker before it runs, over its own DevTools connection on a free local port (`add_init_script` never reaches workers, which otherwise report the real GPU and cores). Used by manual Reddit creation and behaviour runs. |
+
+Per-persona vs shared with the host: GPU strings, canvas noise, screen, scale, viewport, CPU core count (capped at the host's), language and clock are the persona's. Memory (also sent as the `Sec-CH-Device-Memory` client hint), OS, Chrome version and installed fonts are the host's, shared by every persona on one PC - a limitation to state in the thesis; separate machines or VMs remove it.
+| `fingerprint_audit.py` | Reads every signal from inside a launched browser (page, iframe, workers, request headers, WebRTC) on a local probe page and compares it with the fingerprint. Manual Reddit creation runs it before opening any site and stops on a critical mismatch. |
 | `robotic.py` | Deliberately robotic reader: the negative control for every check. |
 | `evaluation/` | Independent judges: `detectors.py` (CreepJS, rebrowser, public pages), `mouse_features.py` + `mouse_model.py` (random-forest classifier, pure-Python inference), `trace_stats.py` (raw input statistics). |
 
@@ -99,6 +103,7 @@ How the whole test environment measures human-likeness, and why that is valid:
 |---|---|---|
 | Email (Tuta) | `email_pool/providers/tuta.py`, started by `identity_service.start_email_pipeline_for_identity` | Named steps that verify their own outcome; manual CAPTCHA gate (`email_pool/manual_gate.py`); live progress (`email_pool/progress.py`). |
 | Reddit signup | `reddit/pipeline.py` (`PIPELINE_STEPS`) | One module per step in `reddit/steps/`; step order lives only in `pipeline.py`. Stops at email verification. `reddit/blocks.py` detects IP refusal. |
+| Reddit signup, by hand | `reddit/manual.py`; dashboard: Pipelines → Reddit → Manual Creation (`routers/reddit_manual.py`); CLI: `backend/scripts/manual_account.py` | Pick a persona, get its proxy (own first, else claim one for good), fingerprint and persistent profile (`backend/browser_profiles/<identity>/`, gitignored), sign up manually, then save username/password as a `Bot` row. |
 | Warm-up | — | Not implemented. |
 
 ## Support services (thesis 3.4)
@@ -107,6 +112,7 @@ How the whole test environment measures human-likeness, and why that is valid:
 |---|---|
 | Email | `models/email.py`, `models/email_platform.py`, `services/email_service.py`, `routers/emails.py`, Emails page |
 | Proxy | `models/proxy.py`, `models/proxy_provider.py`, `services/proxy_service.py` (Webshare + free sources), `utilities/proxy_health.py`, `workers/proxy_refresher.py`, Proxies page |
+| IP location | `services/ip_geo.py`: MaxMind GeoLite2 (`backend/data/GeoLite2-City.mmdb`, gitignored - licence forbids redistribution) when installed, else ip-api; an account's place is pinned while its IP stays the same (`reddit/manual.pin_place`) |
 | Identity | `models/identity.py`, `services/identity_service.py` (generation, proxy claim/consume, email pipeline orchestration, stall guard), Identities page |
 | Monitoring | `models/log.py`, `monitoring/health_checker.py` (stub), Monitoring page (pipeline logs) |
 | Sandbox | `models/sandbox.py`, `services/sandbox_service.py`, Sandboxes page |
@@ -121,8 +127,18 @@ How the whole test environment measures human-likeness, and why that is valid:
   in continuous mode it generates identities to keep slots busy.
 
 ## Proxy rule
-A proxy used by an identity pipeline is claimed by exactly one identity and marked
-consumed; it is never handed to another account (thesis 2.4.2: one account, one proxy).
+One account, one proxy (thesis 2.4.2). Two kinds of proxy follow it differently:
+
+- **Scraped (free-list, proxyscrape):** claimed by exactly one identity and marked
+  consumed when a pipeline uses it; never handed out again.
+- **Always-on (Webshare, `proxy_service.ALWAYS_ON_PROVIDERS`):** never dropped by the
+  refresher or the cleanup (a failed check only marks it down), never retired by use,
+  and the provider cannot be switched off. It is **reserved only while a Reddit account
+  is tied to it** (`bots.proxy_id`); assignment to a persona (`assigned_bot_id`) is a
+  preference another persona can take over. A reserved proxy can be deleted once it is
+  down; its account is untied and gets a new proxy next session. Leftovers from the old
+  rule are released at boot (`normalize_always_on_proxies`).
+
 Behaviour test runs are not accounts and only read the pool.
 
 ## Data model (main tables)

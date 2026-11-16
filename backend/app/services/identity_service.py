@@ -6,7 +6,7 @@ import traceback
 from datetime import datetime, timezone
 from typing import Callable, NamedTuple, Optional
 from uuid import UUID
-from sqlalchemy import select, update as sa_update
+from sqlalchemy import or_, select, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from app.database import AsyncSessionLocal
@@ -263,6 +263,17 @@ async def flag_proxy_not_working(proxy_id: UUID, reason: str) -> None:
     print(f"[proxy {proxy_id}] flagged not working: {reason}")
 
 
+# Health filter for candidate searches: always-on (Webshare) proxies stay
+# candidates when a check failed - they are marked down, never dropped - and
+# the pipeline's own run tells whether one works right now.
+_USABLE_HEALTH = or_(Proxy.is_healthy.is_(True), Proxy.provider.in_(proxy_service.ALWAYS_ON_PROVIDERS))
+
+
+async def _reserved_for_accounts(db: AsyncSession) -> set:
+    """Proxies a Reddit account is tied to: never handed to a new identity."""
+    return set(await proxy_service.account_reservations(db))
+
+
 async def _claim_and_consume_free_proxy(db: AsyncSession, proxy_id: UUID, identity_id: UUID) -> bool:
     """Atomically claims this proxy out of the free pool - concurrent
     pipelines run without any process-wide lock now, so two identities could
@@ -287,6 +298,18 @@ async def _claim_and_consume_free_proxy(db: AsyncSession, proxy_id: UUID, identi
         # whole subscription after a single signup. Nothing to claim - it is
         # always available, to everyone.
         return True
+    if proxy is not None and proxy_service.is_always_on(proxy):
+        # Assigned to the identity, never retired: an always-on proxy is
+        # reserved only by a Reddit account, which this one must not have.
+        if proxy.id in await _reserved_for_accounts(db):
+            return False
+        result = await db.execute(
+            sa_update(Proxy)
+            .where(Proxy.id == proxy_id, Proxy.assigned_bot_id.is_(None))
+            .values(assigned_bot_id=identity_id)
+        )
+        await db.commit()
+        return result.rowcount == 1
 
     result = await db.execute(
         sa_update(Proxy)
@@ -320,6 +343,8 @@ async def _reserve_free_proxy_for(db: AsyncSession, proxy_id: UUID, identity_id:
         # Nothing to reserve - see _claim_and_consume_free_proxy. A rotating
         # endpoint is never exclusive to one identity.
         return True
+    if proxy is not None and proxy_service.is_always_on(proxy) and proxy.id in await _reserved_for_accounts(db):
+        return False
 
     result = await db.execute(
         sa_update(Proxy)
@@ -413,7 +438,7 @@ async def list_free_proxy_candidates(
         .where(
             Proxy.assigned_bot_id.is_(None),
             Proxy.consumed_at.is_(None),
-            Proxy.is_healthy.is_(True),
+            _USABLE_HEALTH,
             Proxy.type.in_(allowed_types),
         )
         .order_by(Proxy.last_checked.desc())
@@ -421,6 +446,7 @@ async def list_free_proxy_candidates(
     if disabled_providers:
         query = query.where(Proxy.provider.notin_(disabled_providers))
     result = await db.execute(query)
+    reserved = await _reserved_for_accounts(db)
     return [
         ProxyCandidate(
             id=row.id, host=row.host, port=row.port,
@@ -428,6 +454,7 @@ async def list_free_proxy_candidates(
             username=row.username, password=row.password,
         )
         for row in result.all()
+        if row.id not in reserved
     ]
 
 
@@ -565,6 +592,9 @@ async def _select_and_test_proxy(
         .order_by(Proxy.last_checked.desc())
     )
     assigned_proxies = assigned.scalars().all()
+    if assigned_proxies and proxy_service.is_always_on(assigned_proxies[0]):
+        log("using the always-on proxy assigned to this identity (assigned, not retired)")
+        return assigned_proxies[0]
     if assigned_proxies:
         proxy = assigned_proxies[0]
         result = await db.execute(
@@ -636,7 +666,7 @@ async def _select_and_test_proxy(
                 Proxy.assigned_bot_id.is_(None),
                 Proxy.type.in_(round_types),
                 Proxy.consumed_at.is_(None),
-                Proxy.is_healthy.is_(True),
+                _USABLE_HEALTH,
             )
             .order_by(Proxy.last_checked.desc())
         )
@@ -646,7 +676,8 @@ async def _select_and_test_proxy(
         if disabled_providers:
             round_query = round_query.where(Proxy.provider.notin_(disabled_providers))
         free = await db.execute(round_query)
-        candidates = free.scalars().all()
+        reserved = await _reserved_for_accounts(db)
+        candidates = [p for p in free.scalars().all() if p.id not in reserved]
         log(f"round {round_num}/{MAX_PROXY_SCRAPE_ROUNDS}: testing {len(candidates)} untested candidate(s)")
 
         # Tested PROXY_TEST_BATCH_SIZE at a time, concurrently, rather than

@@ -80,6 +80,9 @@ export interface ProxyProvider {
   display_name: string
   kind: 'free' | 'paid' | 'manual'
   is_enabled: boolean
+  // Paid sources (Webshare) are always on: their switch is locked, their proxies
+  // are never dropped or retired, and only a Reddit account reserves one.
+  always_on?: boolean
   // False for sources that can't be fetched (proxies added by hand).
   can_fetch: boolean
   // True for a paid source sitting at zero because no API key is configured -

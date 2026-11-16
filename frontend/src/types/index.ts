@@ -75,6 +75,10 @@ export interface Proxy {
   // consecutive identities get different addresses even though they dial the
   // same hostname - so it is never locked or retired.
   is_rotating?: boolean
+  // The Reddit account tied to this proxy, if any. For always-on (Webshare)
+  // proxies that is the only thing that reserves one: assigned_bot_id there
+  // just means "assigned to a persona", which another persona can take over.
+  reserved_by?: string | null
   last_checked: string
   created_at: string
 }

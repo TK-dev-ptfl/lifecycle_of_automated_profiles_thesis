@@ -13,6 +13,58 @@ from app.models.proxy_provider import ProxyProvider
 from app.schemas.proxy import ProxyCreate, ProxyUpdate
 from app.utilities.proxy_health import check_proxy_health
 
+# Paid, static proxies that are always on. Unlike scraped ones they are:
+#   - never deleted by the refresher or the unhealthy cleanup - a failed check
+#     only marks them down, it never drops them from the pool;
+#   - never retired by use (consumed_at) - an email signup or a persona holding
+#     one does not take it out of circulation;
+#   - reserved only while a Reddit account (a Bot row's proxy_id) is tied to
+#     one. Being assigned to a persona (assigned_bot_id) is a preference, not a
+#     lock; see account_reservations();
+#   - never switched off as a provider.
+ALWAYS_ON_PROVIDERS = ("webshare",)
+
+
+class ProxyReservedError(Exception):
+    """Deleting a proxy a working Reddit account is tied to."""
+
+
+def is_always_on(proxy: Proxy) -> bool:
+    return proxy.provider in ALWAYS_ON_PROVIDERS and not proxy.is_rotating
+
+
+async def account_reservations(db: AsyncSession) -> dict[UUID, tuple[UUID, str]]:
+    """proxy id -> (bot id, account name) for every proxy a Reddit account is
+    tied to. That, and only that, is what reserves an always-on proxy."""
+    from app.models.bot import Bot
+    rows = await db.execute(select(Bot.proxy_id, Bot.id, Bot.name).where(Bot.proxy_id.isnot(None)))
+    return {proxy_id: (bot_id, name) for proxy_id, bot_id, name in rows.all()}
+
+
+async def normalize_always_on_proxies(db: AsyncSession) -> dict:
+    """Brings always-on proxies in line with the rules above, once per boot.
+
+    Undoes what the older retire-on-use bookkeeping did to them: consumed_at is
+    cleared, and an assignment to an identity (or bot) that no longer exists -
+    left behind when a failed email signup deleted its identity - is dropped.
+    Assignments to identities that exist are kept. Idempotent."""
+    from app.models.bot import Bot
+    from app.models.identity import Identity
+    owners = set((await db.execute(select(Identity.id))).scalars()) | set((await db.execute(select(Bot.id))).scalars())
+    rows = (await db.execute(
+        select(Proxy).where(Proxy.provider.in_(ALWAYS_ON_PROVIDERS), Proxy.is_rotating.is_(False))
+    )).scalars().all()
+    released = unretired = 0
+    for proxy in rows:
+        if proxy.consumed_at is not None:
+            proxy.consumed_at = None
+            unretired += 1
+        if proxy.assigned_bot_id is not None and proxy.assigned_bot_id not in owners:
+            proxy.assigned_bot_id = None
+            released += 1
+    await db.commit()
+    return {"unretired": unretired, "released": released}
+
 
 def fetch_proxies_from_free_proxy_list() -> list[dict]:
     """
@@ -498,7 +550,8 @@ async def get_proxy_providers(db: AsyncSession) -> list[dict]:
             "key": key,
             "display_name": row.display_name if row else key,
             "kind": row.kind if row else "manual",
-            "is_enabled": row.is_enabled if row else True,
+            "is_enabled": (row.is_enabled if row else True) or key in ALWAYS_ON_PROVIDERS,
+            "always_on": key in ALWAYS_ON_PROVIDERS,
             "can_fetch": key in PROXY_SOURCES,
             # Surfaced so the page can explain a paid source sitting at zero
             # rather than leaving it looking broken.
@@ -511,7 +564,9 @@ async def get_proxy_providers(db: AsyncSession) -> list[dict]:
 async def set_proxy_provider_enabled(db: AsyncSession, key: str, is_enabled: bool) -> Optional[ProxyProvider]:
     """Turns a provider on or off. Creates the row if this provider only existed
     as a string on some proxies until now, so an ad-hoc source can be switched
-    off too."""
+    off too. Raises ValueError for an always-on provider being switched off."""
+    if key in ALWAYS_ON_PROVIDERS and not is_enabled:
+        raise ValueError(f"{key} is always on and cannot be switched off")
     row = (await db.execute(select(ProxyProvider).where(ProxyProvider.key == key))).scalar_one_or_none()
     if row is None:
         known = await db.execute(select(Proxy.provider).where(Proxy.provider == key).limit(1))
@@ -538,7 +593,8 @@ async def disabled_provider_keys(db: AsyncSession) -> set[str]:
     to the code before its row is seeded - is then treated as usable instead of
     silently invisible. Only an explicit "off" hides anything."""
     rows = await db.execute(select(ProxyProvider.key).where(ProxyProvider.is_enabled.is_(False)))
-    return set(rows.scalars().all())
+    # Always-on providers count as enabled whatever an older row says.
+    return set(rows.scalars().all()) - set(ALWAYS_ON_PROVIDERS)
 
 
 async def get_proxies(
@@ -633,9 +689,21 @@ async def update_proxy(db: AsyncSession, proxy_id: UUID, data: ProxyUpdate) -> O
 
 
 async def delete_proxy(db: AsyncSession, proxy_id: UUID) -> bool:
+    """Deletes a proxy. One a Reddit account is tied to can still be deleted
+    once it is down (its last check failed): the account is untied and gets a
+    new proxy on its next session. A working one raises ProxyReservedError -
+    taking an account's IP away while it works is never what's wanted."""
+    from app.models.bot import Bot
     proxy = await get_proxy(db, proxy_id)
     if not proxy:
         return False
+    reserved = (await account_reservations(db)).get(proxy.id)
+    if reserved is not None:
+        if proxy.is_healthy:
+            raise ProxyReservedError(
+                f"Reserved by Reddit account u/{reserved[1]} and working. Test it first: "
+                f"a reserved proxy can be removed once it is down.")
+        await db.execute(sa_update(Bot).where(Bot.proxy_id == proxy.id).values(proxy_id=None))
     await db.delete(proxy)
     return True
 
@@ -864,16 +932,61 @@ async def replace_free_proxy_pool(db: AsyncSession) -> dict:
                 # minutes would churn the row (and could pull it out from under a
                 # run mid-flight) for no benefit.
                 Proxy.is_rotating.is_(False),
+                # Paid proxies are a standing list too, not a scrape that goes
+                # stale; they stay, and keep their ids, across refreshes.
+                Proxy.provider.notin_(ALWAYS_ON_PROVIDERS),
             )
         )
         removed = deleted.rowcount or 0
         imported, skipped = await _insert_new_proxies(db, scraped)
+        synced = await _sync_always_on(db, scraped)
         await db.commit()
     except Exception as e:
         await db.rollback()
         return {'removed': 0, 'imported': 0, 'skipped': 0, 'error': str(e)}
 
-    return {'removed': removed, 'imported': imported, 'skipped': skipped}
+    return {'removed': removed, 'imported': imported, 'skipped': skipped, **synced}
+
+
+async def _sync_always_on(db: AsyncSession, scraped: list[dict]) -> dict:
+    """Keeps always-on proxies in step with what the provider currently sells.
+
+    The provider's own list is the source of truth: a proxy it no longer lists
+    is gone from the plan and cannot work, so it is removed - unless a Reddit
+    account is tied to it, in which case it is kept and marked down, for a
+    person to remove (see delete_proxy). Changed credentials are updated, since
+    _insert_new_proxies never touches an address it already knows. When a
+    provider returned nothing (API down, key expired), nothing is changed.
+    Does not commit."""
+    reserved = await account_reservations(db)
+    result = {"always_on_removed": 0, "always_on_marked_down": 0, "always_on_updated": 0}
+    for provider in ALWAYS_ON_PROVIDERS:
+        listed = {(e["host"], e["port"]): e for e in scraped
+                  if e.get("provider") == provider and not e.get("is_rotating")}
+        if not listed:
+            continue
+        rows = (await db.execute(select(Proxy).where(
+            Proxy.provider == provider, Proxy.is_rotating.is_(False)))).scalars().all()
+        for proxy in rows:
+            entry = listed.get((proxy.host, proxy.port))
+            if entry is None:
+                if proxy.id in reserved:
+                    if proxy.is_healthy:
+                        proxy.is_healthy = False
+                        result["always_on_marked_down"] += 1
+                else:
+                    await db.delete(proxy)
+                    result["always_on_removed"] += 1
+                continue
+            fresh = {"username": entry.get("username"), "password": entry.get("password")}
+            if entry.get("country") and entry["country"] != "UN":
+                fresh["country"] = entry["country"]
+            changed = {k: v for k, v in fresh.items() if getattr(proxy, k) != v}
+            for key, value in changed.items():
+                setattr(proxy, key, value)
+            if changed:
+                result["always_on_updated"] += 1
+    return result
 
 
 async def cleanup_unhealthy_proxies(db: AsyncSession) -> dict:
@@ -891,7 +1004,9 @@ async def cleanup_unhealthy_proxies(db: AsyncSession) -> dict:
         select(Proxy).where(
             (Proxy.is_healthy == False) &
             (Proxy.assigned_bot_id.is_(None)) &
-            (Proxy.consumed_at.is_(None))
+            (Proxy.consumed_at.is_(None)) &
+            # Always on: a down paid proxy is marked down, never dropped.
+            (Proxy.provider.notin_(ALWAYS_ON_PROVIDERS))
         )
     )
     unhealthy = result.scalars().all()

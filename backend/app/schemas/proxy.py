@@ -43,6 +43,9 @@ class ProxyResponse(ProxyBase):
     # after a single use. The Proxies page badges these, since "used 0 times,
     # still available" would otherwise look like a bug.
     is_rotating: bool = False
+    # Name of the Reddit account tied to this proxy - the only thing that
+    # reserves an always-on (Webshare) proxy. Filled in by the list endpoint.
+    reserved_by: Optional[str] = None
     last_checked: datetime
     created_at: datetime
 

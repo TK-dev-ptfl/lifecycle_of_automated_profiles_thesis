@@ -291,10 +291,12 @@ async def test_a_provider_with_no_row_is_treated_as_enabled(db_session):
 @pytest.mark.asyncio
 async def test_disabled_provider_is_not_fetched_on_refresh(db_session):
     """A source switched off must also stop refilling the pool every two
-    minutes, or the toggle would only be half a switch."""
+    minutes, or the toggle would only be half a switch. Webshare is always on:
+    it cannot be switched off, so it is always fetched."""
     await _all_providers_on(db_session)
-    for key in ("proxyscrape", "webshare"):
-        await proxy_service.set_proxy_provider_enabled(db_session, key, False)
+    await proxy_service.set_proxy_provider_enabled(db_session, "proxyscrape", False)
+    with pytest.raises(ValueError):
+        await proxy_service.set_proxy_provider_enabled(db_session, "webshare", False)
 
     free_list = MagicMock(return_value=[])
     scrape = MagicMock(return_value=[])
@@ -306,7 +308,7 @@ async def test_disabled_provider_is_not_fetched_on_refresh(db_session):
 
     free_list.assert_called_once()
     scrape.assert_not_called()
-    webshare.assert_not_called()
+    webshare.assert_called_once()
 
     await _all_providers_on(db_session)
 
@@ -504,13 +506,15 @@ async def test_a_rotating_endpoint_serves_many_identities_without_being_retired(
 @pytest.mark.asyncio
 async def test_a_fixed_proxy_is_still_exclusive(db_session):
     """The rotating exemption must not leak into ordinary proxies - two
-    identities sharing a fixed IP is exactly what the whole scheme prevents."""
+    identities sharing a fixed IP is exactly what the whole scheme prevents.
+    (A fixed Webshare proxy is exclusive too, but assigned rather than retired:
+    see test_always_on_proxies.)"""
     from app.models.proxy import Proxy, ProxyProtocol, ProxyType
     from app.services import identity_service
 
     fixed = Proxy(
         host="203.0.113.240", port=8080, protocol=ProxyProtocol.http,
-        type=ProxyType.residential, country="US", provider="webshare", is_rotating=False,
+        type=ProxyType.residential, country="US", provider="proxyscrape", is_rotating=False,
     )
     db_session.add(fixed)
     await db_session.commit()

@@ -128,12 +128,37 @@ _GPUS: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
+# Logical core counts of desktop machines and roughly how common each is.
+_CORES: list[tuple[int, int]] = [(4, 2), (6, 1), (8, 4), (12, 2), (16, 2)]
+
 # What each OS takes from the screen before the browser gets it, and what the
 # browser's own toolbars take from the window. Together they turn a screen size
 # into a believable window and viewport: a viewport as tall as the screen is a
 # browser with no tabs, no address bar and no taskbar underneath it.
 _TASKBAR_PX = {"Windows": 48, "macOS": 25, "Linux": 32}
 _BROWSER_UI_PX = (85, 125)
+
+
+def host_screen() -> Optional[tuple[int, int]]:
+    """The host's primary display in physical pixels, or None if unknown.
+
+    A headed window cannot be larger than the monitor it is on: Windows shrinks
+    it, and the page then reports a viewport wider than its own window - a
+    geometry no real browser has. Headed sessions pass this to
+    fingerprint_for(max_screen=...) so the persona's screen always fits."""
+    if host_platform.system() != "Windows":
+        return None
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            pass
+        width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        return (width, height) if width and height else None
+    except Exception:
+        return None
 
 
 def host_os() -> str:
@@ -165,8 +190,15 @@ class Fingerprint:
     locale: str
     languages: tuple[str, ...]
     timezone: str
-    # Filled in by bind() from the browser actually launched. Cores and memory
-    # are the host's: see the module docstring for why they cannot be varied.
+    # Logical cores this persona's machine has, before bind() caps it at the
+    # host's (a page can time parallel work, so claiming more than the CPU
+    # really runs is detectable; fewer is not). 0 = use the host's.
+    cores_draw: int = 0
+    # Filled in by bind() from the browser actually launched. hardware_concurrency
+    # is the persona's (cores_draw capped at the host's) and is presented in the
+    # page and every worker by the page patch. Memory stays the host's: Chrome
+    # also sends it as the Sec-CH-Device-Memory client hint, which cannot be
+    # changed to match, and caps it at 8 GB, so most desktops share the value.
     user_agent: str = ""
     browser_version: str = ""
     hardware_concurrency: int = 0
@@ -221,22 +253,34 @@ class Fingerprint:
         adds removed - nothing else about it is invented, so it can never drift
         from the engine's actual version.
         """
+        real_cores = int(real.get("cores") or 0)
+        cores = min(self.cores_draw, real_cores) if self.cores_draw and real_cores else real_cores
         return replace(
             self,
             user_agent=(real.get("ua") or "").replace("HeadlessChrome/", "Chrome/"),
             browser_version=real.get("version") or "",
-            hardware_concurrency=int(real.get("cores") or 0),
+            hardware_concurrency=cores,
             device_memory=float(real.get("memory") or 0),
         )
 
     def page_script(self) -> str:
-        """JS run in every frame before the page's own scripts: the values no
-        launch flag or emulation setting reaches. See _PAGE_SCRIPT."""
+        """JS run in every frame - and, through behaviour.worker_patch, every
+        worker - before the page's own scripts: the values no launch flag or
+        emulation setting reaches. See _PAGE_SCRIPT."""
         config = {
             "webglVendor": self.webgl_vendor,
             "webglRenderer": self.webgl_renderer,
             "canvasSeed": self.canvas_seed,
             "colorDepth": self.color_depth,
+            # Emulation reports availHeight == height; a real desktop loses
+            # the taskbar from it.
+            "availWidth": self.screen_width,
+            "availHeight": self.screen_height - _TASKBAR_PX[self.os],
+            # 0 until bind(): the page patch then leaves the value alone.
+            "cores": self.hardware_concurrency,
+            # Headless has no window frame (outer size == inner size); a real
+            # browser's frame is this much bigger than its viewport.
+            "frame": [16, self.window_size[1] - self.viewport_height],
         }
         return _PAGE_SCRIPT.replace("__CONFIG__", json.dumps(config))
 
@@ -246,6 +290,7 @@ def fingerprint_for(
     country_code: Optional[str] = None,
     os_name: Optional[str] = None,
     timezone: Optional[str] = None,
+    max_screen: Optional[tuple[int, int]] = None,
 ) -> Fingerprint:
     """A stable, distinct, internally consistent fingerprint for one identity.
 
@@ -259,6 +304,10 @@ def fingerprint_for(
     on a London IP is the very mismatch IP-reputation checks look for. Only the
     place changes: the machine (screen, GPU, browser) stays the same for the
     identity wherever it connects from.
+
+    max_screen, in physical pixels, limits the screen to ones that fit a real
+    monitor of that size (see host_screen); used for headed windows. Only
+    the screen draw changes, so GPU and everything after it stay the same.
     """
     digest = hashlib.sha256(f"fingerprint:{identity_key}".encode("utf-8")).digest()
     rng = random.Random(int.from_bytes(digest[:8], "big"))
@@ -276,10 +325,22 @@ def fingerprint_for(
     timezone = timezone or zone
 
     phys_w, phys_h, dpr = rng.choice(_SCREENS[os_name])
+    if max_screen is not None and (phys_w > max_screen[0] or phys_h > max_screen[1]):
+        # Re-drawn from a separate seed, so the main sequence - and with it
+        # viewport, GPU and everything after - is exactly as without a limit.
+        fitting = [s for s in _SCREENS[os_name] if s[0] <= max_screen[0] and s[1] <= max_screen[1]] or \
+            [min(_SCREENS[os_name], key=lambda s: s[0] * s[1])]
+        phys_w, phys_h, dpr = random.Random(int.from_bytes(digest[12:16], "big")).choice(fitting)
     screen_w, screen_h = round(phys_w / dpr), round(phys_h / dpr)
     viewport_h = screen_h - _TASKBAR_PX[os_name] - rng.randint(*_BROWSER_UI_PX)
     # Most people run the browser maximised; some leave it a little narrower.
     viewport_w = screen_w if rng.random() < 0.7 else screen_w - rng.randint(40, 220)
+    # A viewport is a whole number of physical pixels: at 125 % a 705 px tall
+    # one cannot exist (881.25 px), and Chrome reports 706.
+    while (viewport_h * dpr) % 1:
+        viewport_h -= 1
+    while (viewport_w * dpr) % 1:
+        viewport_w -= 1
     vendor, renderer = rng.choice(_GPUS[os_name])
 
     return Fingerprint(
@@ -300,6 +361,9 @@ def fingerprint_for(
         webgl_vendor=vendor,
         webgl_renderer=renderer,
         canvas_seed=int.from_bytes(digest[8:12], "big"),
+        # From its own seed, so adding it changed no other draw.
+        cores_draw=random.Random(int.from_bytes(digest[16:20], "big")).choices(
+            [c for c, _w in _CORES], weights=[w for _c, w in _CORES])[0],
         country_code=cc,
         locale=locale,
         languages=languages,
@@ -338,6 +402,10 @@ def launch_args(fp: Fingerprint, headless: bool, proxied: bool = False) -> list[
     if not headless:
         w, h = fp.window_size
         args.append(f"--window-size={w},{h}")
+        # A headed window renders at the monitor's own scale (e.g. 125 %);
+        # emulating another one on top leaves devicePixelRatio at values like
+        # 1.0000000149. Forcing the persona's scale makes it exact.
+        args.append(f"--force-device-scale-factor={fp.pixel_ratio:g}")
     return args
 
 
@@ -355,7 +423,8 @@ def context_options(fp: Fingerprint) -> dict[str, Any]:
     return options
 
 
-async def launch(pw, fp: Fingerprint, *, headless: bool, log=lambda _m: None, proxy: Optional[dict] = None):
+async def launch(pw, fp: Fingerprint, *, headless: bool, log=lambda _m: None, proxy: Optional[dict] = None,
+                 debug_port: Optional[int] = None):
     """Launches the browser this fingerprint claims, falling back to Playwright's
     bundled Chromium when that browser is not installed - in which case the
     fingerprint is re-labelled Chrome, since Chromium cannot pass for Edge.
@@ -369,10 +438,15 @@ async def launch(pw, fp: Fingerprint, *, headless: bool, log=lambda _m: None, pr
     No user_data_dir is passed, so every launch is a fresh temporary profile:
     no cookies, storage or history from any earlier run or from the host's own
     browser.
+
+    debug_port opens a DevTools port for behaviour.worker_patch, which
+    installs the page patch in workers (Playwright's init scripts never reach
+    them).
     """
+    extra = [f"--remote-debugging-port={debug_port}"] if debug_port else []
     kwargs = {
         "headless": headless,
-        "args": launch_args(fp, headless, proxied=proxy is not None),
+        "args": launch_args(fp, headless, proxied=proxy is not None) + extra,
         "ignore_default_args": IGNORE_DEFAULT_ARGS,
     }
     if proxy is not None:
@@ -381,11 +455,26 @@ async def launch(pw, fp: Fingerprint, *, headless: bool, log=lambda _m: None, pr
         bypass = ",".join(filter(None, [proxy.get("bypass"), "<loopback>"]))
         kwargs["proxy"] = {**proxy, "bypass": bypass}
     try:
-        return await pw.chromium.launch(channel=fp.channel, **kwargs), fp
+        browser = await pw.chromium.launch(channel=fp.channel, **kwargs)
     except Exception as exc:
         log(f"{fp.browser} not available ({type(exc).__name__}); using bundled Chromium")
         fp = replace(fp, browser="Chrome", channel="chromium")
-        return await pw.chromium.launch(**kwargs), fp
+        kwargs["channel"] = None
+        browser = await pw.chromium.launch(**{k: v for k, v in kwargs.items() if k != "channel"})
+    else:
+        kwargs["channel"] = fp.channel
+    if headless:
+        # Headless says "HeadlessChrome" in its user agent. A context's
+        # user_agent option fixes pages and dedicated workers, but not shared
+        # or service workers or their requests; the browser-wide flag fixes
+        # all of them. Its exact value is only known once the browser runs,
+        # so it is read and the browser restarted once with it.
+        real_ua = (await read_real_browser(browser)).get("ua") or ""
+        if "HeadlessChrome/" in real_ua:
+            await browser.close()
+            kwargs["args"] = kwargs["args"] + [f"--user-agent={real_ua.replace('HeadlessChrome/', 'Chrome/')}"]
+            browser = await pw.chromium.launch(**{k: v for k, v in kwargs.items() if v is not None})
+    return browser, fp
 
 
 async def read_real_browser(browser) -> dict:
@@ -506,6 +595,25 @@ _PAGE_SCRIPT = r"""
   if (self.Screen) {
     wrapGetter(Screen.prototype, 'colorDepth', () => C.colorDepth);
     wrapGetter(Screen.prototype, 'pixelDepth', () => C.colorDepth);
+    wrapGetter(Screen.prototype, 'availWidth', () => C.availWidth);
+    wrapGetter(Screen.prototype, 'availHeight', () => C.availHeight);
+  }
+  // Only where outer == inner, i.e. headless: a headed window's real frame
+  // is left alone.
+  if (typeof window !== 'undefined' && C.frame) {
+    const inner = { outerWidth: 'innerWidth', outerHeight: 'innerHeight' };
+    [['outerWidth', 0], ['outerHeight', 1]].forEach(([key, i]) => {
+      wrapGetter(window, key, (orig, self_, args) => {
+        const real = Reflect.apply(orig, self_, args);
+        const content = window[inner[key]];
+        return real === content ? content + C.frame[i] : real;
+      });
+    });
+  }
+  if (C.cores) {
+    for (const ctor of [self.Navigator, self.WorkerNavigator]) {
+      if (ctor) wrapGetter(ctor.prototype, 'hardwareConcurrency', () => C.cores);
+    }
   }
 
   // WebGL: only the two unmasked strings change. Everything else the context
@@ -568,6 +676,39 @@ _PAGE_SCRIPT = r"""
       const img = Reflect.apply(orig, ctx, args);
       try { if (twoD.has(ctx.canvas)) noise(img, Math.round(args[0]) || 0, Math.round(args[1]) || 0); } catch (e) {}
       return img;
+    });
+  }
+
+  // OffscreenCanvas - the only canvas a worker has - gets the same noise, so a
+  // drawing read back in a worker matches the same drawing in the page.
+  const protoOff = self.OffscreenCanvasRenderingContext2D && OffscreenCanvasRenderingContext2D.prototype;
+  if (self.OffscreenCanvas && protoOff) {
+    const offGetImageData = protoOff.getImageData;
+    const off2D = new WeakSet();
+    wrap(OffscreenCanvas.prototype, 'getContext', (orig, canvas, args) => {
+      const ctx = Reflect.apply(orig, canvas, args);
+      if (ctx && args[0] === '2d') off2D.add(canvas);
+      return ctx;
+    });
+    wrap(protoOff, 'getImageData', (orig, ctx, args) => {
+      const img = Reflect.apply(orig, ctx, args);
+      try { if (off2D.has(ctx.canvas)) noise(img, Math.round(args[0]) || 0, Math.round(args[1]) || 0); } catch (e) {}
+      return img;
+    });
+    wrap(OffscreenCanvas.prototype, 'convertToBlob', (orig, canvas, args) => {
+      let source = canvas;
+      try {
+        if (off2D.has(canvas) && canvas.width && canvas.height && canvas.width * canvas.height <= 4e6) {
+          const copy = new OffscreenCanvas(canvas.width, canvas.height);
+          const cx = copy.getContext('2d');
+          cx.drawImage(canvas, 0, 0);
+          const img = Reflect.apply(offGetImageData, cx, [0, 0, copy.width, copy.height]);
+          noise(img, 0, 0);
+          cx.putImageData(img, 0, 0);
+          source = copy;
+        }
+      } catch (e) {}
+      return Reflect.apply(orig, source, args);
     });
   }
 })();

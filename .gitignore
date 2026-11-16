@@ -111,5 +111,10 @@ desktop.ini
 
 # Behaviour classifier datasets (downloaded; see backend/tests/behaviour/test_env/bot_model/README.md)
 backend/tests/behaviour/test_env/bot_model/data/
+# Persistent browser profiles of personas (cookies, Reddit logins); see backend/scripts/manual_account.py
+backend/browser_profiles/
 # Behaviour run artefacts (screenshots, traces)
 backend/tests/behaviour/test_env/runs/
+
+# MaxMind GeoLite2 database: licence forbids redistributing it (see app/services/ip_geo.py)
+backend/data/

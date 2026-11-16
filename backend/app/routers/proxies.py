@@ -31,10 +31,14 @@ async def list_proxies(
     db: AsyncSession = Depends(get_db),
     _: str = Depends(get_current_user),
 ):
-    return await proxy_service.get_proxies(
+    proxies = await proxy_service.get_proxies(
         db, type=type, country=country, is_healthy=is_healthy, assigned=assigned,
         retired=retired, provider=provider,
     )
+    reserved = await proxy_service.account_reservations(db)
+    for proxy in proxies:
+        proxy.reserved_by = reserved[proxy.id][1] if proxy.id in reserved else None
+    return proxies
 
 
 class ProxyProviderToggle(BaseModel):
@@ -58,7 +62,10 @@ async def toggle_proxy_provider(
     """Switches a source on or off for identity generation. Nothing is deleted:
     a disabled provider's proxies stay in the pool and keep showing on the page,
     they just stop being offered to new identities and stop being re-fetched."""
-    row = await proxy_service.set_proxy_provider_enabled(db, provider_key, body.is_enabled)
+    try:
+        row = await proxy_service.set_proxy_provider_enabled(db, provider_key, body.is_enabled)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     if row is None:
         raise HTTPException(status_code=404, detail=f"Unknown proxy provider '{provider_key}'")
     return {"key": row.key, "is_enabled": row.is_enabled}
@@ -119,7 +126,11 @@ async def update_proxy(proxy_id: UUID, data: ProxyUpdate, db: AsyncSession = Dep
 
 @router.delete("/{proxy_id}", status_code=204)
 async def delete_proxy(proxy_id: UUID, db: AsyncSession = Depends(get_db), _: str = Depends(get_current_user)):
-    if not await proxy_service.delete_proxy(db, proxy_id):
+    try:
+        deleted = await proxy_service.delete_proxy(db, proxy_id)
+    except proxy_service.ProxyReservedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not deleted:
         raise HTTPException(status_code=404, detail="Proxy not found")
 
 

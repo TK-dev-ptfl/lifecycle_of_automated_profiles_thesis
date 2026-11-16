@@ -17,6 +17,7 @@ from app.routers.email_platforms import router as email_platforms_router
 from app.routers.emails import router as emails_router
 from app.routers.sandboxes import router as sandboxes_router
 from app.routers.workers import router as workers_router
+from app.routers.reddit_manual import router as reddit_manual_router
 from app.services import proxy_service
 from app.utilities.runtime import browser_launch_blocked_reason
 from app.services.identity_service import PROXY_TEST_BATCH_SIZE
@@ -90,6 +91,12 @@ async def lifespan(app: FastAPI):
     # turned off.
     async with AsyncSessionLocal() as db:
         await proxy_service.seed_proxy_providers(db)
+        # Webshare proxies: release the ones older bookkeeping retired or left
+        # locked to deleted identities (see proxy_service.ALWAYS_ON_PROVIDERS).
+        normalized = await proxy_service.normalize_always_on_proxies(db)
+        if any(normalized.values()):
+            print(f"Always-on proxies: {normalized['unretired']} un-retired, "
+                  f"{normalized['released']} released from deleted identities")
 
     # Proxy health checks are blocking socket work dispatched through
     # asyncio.to_thread, and this workload submits a great many of them at
@@ -154,6 +161,7 @@ app.include_router(email_platforms_router)
 app.include_router(emails_router)
 app.include_router(sandboxes_router)
 app.include_router(workers_router)
+app.include_router(reddit_manual_router)
 
 
 @app.get("/health")

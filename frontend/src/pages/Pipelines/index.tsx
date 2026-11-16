@@ -5,6 +5,7 @@ import { getBots, updateBot } from '../../api/bots'
 import { createEmail, getEmailPlatforms } from '../../api/emails'
 import { continuePipeline, getAllPipelineStatus, type PipelineProxyInfo, type PipelineStatus } from '../../api/identities'
 import { Button } from '../../components/ui/Button'
+import RedditManualCreation from './RedditManualCreation'
 import type { Bot } from '../../types'
 
 function saveProgress(p: ProgressMap) { localStorage.setItem('pipeline_progress_v2', JSON.stringify(p)) }
@@ -1714,7 +1715,7 @@ function EmailCreationLiveView({ providerFilter }: { providerFilter: string }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PipelinesPage() {
-  const [pipelineType, setPipelineType] = useState<'creation' | 'trust'>('creation')
+  const [pipelineType, setPipelineType] = useState<'creation' | 'manual' | 'trust'>('creation')
   const [section, setSection] = useState<'reddit' | 'email'>('reddit')
   const [redditView, setRedditView] = useState<'steps' | 'bots'>('steps')
   const [emailView, setEmailView] = useState<'steps' | 'runs'>('steps')
@@ -1734,7 +1735,8 @@ export default function PipelinesPage() {
     }
   }, [emailProviders, selectedEmailProviderId])
 
-  const redditPipeline = PIPELINES.find(p => p.platform === 'reddit' && p.pipelineType === pipelineType)!
+  // 'manual' is a live backend pipeline with its own view, not a checklist.
+  const redditPipeline = PIPELINES.find(p => p.platform === 'reddit' && p.pipelineType === (pipelineType === 'manual' ? 'creation' : pipelineType))!
   const emailPipeline = resolveEmailPipeline(emailProviders, selectedEmailProviderId, emailPipelineType)
 
   const pendingManual = Object.entries(progress).reduce((count, [, p]) => {
@@ -1891,7 +1893,7 @@ export default function PipelinesPage() {
           {/* Pipeline type tabs */}
           <div className="flex gap-2 items-center">
             <div className="flex gap-2">
-              {(['creation', 'trust'] as const).map(t => (
+              {(['creation', 'manual', 'trust'] as const).map(t => (
                 <button
                   key={t}
                   onClick={() => setPipelineType(t)}
@@ -1899,18 +1901,20 @@ export default function PipelinesPage() {
                     pipelineType === t
                       ? t === 'creation'
                         ? 'border-blue-700/50 bg-blue-900/20 text-blue-400'
-                        : 'border-purple-700/50 bg-purple-900/20 text-purple-400'
+                        : t === 'manual'
+                          ? 'border-amber-700/50 bg-amber-900/20 text-amber-400'
+                          : 'border-purple-700/50 bg-purple-900/20 text-purple-400'
                       : 'border-gray-700/50 bg-gray-800/40 text-gray-500 hover:text-gray-300'
                   }`}
                 >
-                  {t === 'creation' ? '🆕 Account Creation' : '📈 Trust Building'}
+                  {t === 'creation' ? '🆕 Account Creation' : t === 'manual' ? '✋ Manual Creation' : '📈 Trust Building'}
                 </button>
               ))}
             </div>
             <div className="flex-1" />
 
             {/* View mode tabs */}
-            <div className="flex gap-2">
+            {pipelineType !== 'manual' && <div className="flex gap-2">
               {(['steps', 'bots'] as const).map(v => (
                 <button
                   key={v}
@@ -1924,10 +1928,12 @@ export default function PipelinesPage() {
                   {v === 'steps' ? '📋 By Steps' : '🤖 By Bots'}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
 
-          {redditView === 'steps' ? (
+          {pipelineType === 'manual' ? (
+            <RedditManualCreation />
+          ) : redditView === 'steps' ? (
             <PipelineView
               pipeline={redditPipeline}
               bots={bots}

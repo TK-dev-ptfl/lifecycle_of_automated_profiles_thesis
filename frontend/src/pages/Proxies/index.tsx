@@ -14,6 +14,7 @@ import { Input } from '../../components/ui/Input'
 import { Select } from '../../components/ui/Select'
 import type { Proxy, ProxyProtocol, ProxyType } from '../../types'
 import { formatDistanceToNow } from 'date-fns'
+import { getIdentities } from '../../api/identities'
 
 // Providers are tabs rather than one long table with a provider column: the
 // pool runs to thousands of rows across sources with wildly different quality,
@@ -64,10 +65,12 @@ function ProviderTabs({
             <input
               type="checkbox"
               checked={provider.is_enabled}
-              disabled={toggling}
+              disabled={toggling || provider.always_on}
               onChange={(e) => onToggle(provider.key, e.target.checked)}
               title={
-                provider.is_enabled
+                provider.always_on
+                  ? 'Always on - paid proxies are never switched off, dropped or retired'
+                  : provider.is_enabled
                   ? 'Used for new identities - uncheck to stop offering its proxies'
                   : 'Not used for new identities - check to start offering its proxies again'
               }
@@ -169,7 +172,11 @@ export default function ProxiesPage() {
   }
 
   const inv = () => qc.invalidateQueries({ queryKey: ['proxies'] })
-  const del = useMutation({ mutationFn: deleteProxy, onSuccess: inv })
+  const del = useMutation({
+    mutationFn: deleteProxy,
+    onSuccess: inv,
+    onError: (error: any) => alert(error?.response?.data?.detail ?? error.message),
+  })
   const test = useMutation({ mutationFn: (id: string) => testProxy(id), onSuccess: inv })
   const testAll = useMutation({ mutationFn: testAllSequentially, onSuccess: inv })
   const cleanup = useMutation({ mutationFn: cleanupUnhealthyProxies, onSuccess: inv })
@@ -198,6 +205,18 @@ export default function ProxiesPage() {
       alert(`Error fetching proxies: ${error.message}`)
     }
   })
+
+  const { data: identities = [] } = useQuery({ queryKey: ['identities'], queryFn: () => getIdentities() })
+  const personaName = new Map(identities.map((i) => [i.id, i.username]))
+
+  // A proxy tied to a Reddit account can only be removed once it is down; the
+  // account then gets a new proxy on its next session.
+  const removeProxy = (p: Proxy) => {
+    if (p.reserved_by && !window.confirm(
+      `${p.host}:${p.port} is reserved by u/${p.reserved_by} and down. Remove it anyway? ` +
+      'The account loses its proxy and gets a new one on its next session.')) return
+    del.mutate(p.id)
+  }
 
   const providerByKey = new Map(providers.map((provider) => [provider.key, provider]))
   const activeProvider = activeTab === ALL_TAB ? null : providerByKey.get(activeTab) ?? null
@@ -236,6 +255,12 @@ export default function ProxiesPage() {
       render: (p) => (
         p.is_rotating
           ? <span className="text-sky-400 text-xs" title="Rotating endpoint: one hostname, a different exit IP per connection - reusable across identities without any of them sharing an address">rotating</span>
+          : p.reserved_by
+          ? <span className="text-red-300 text-xs" title="Tied to this Reddit account - not offered to anyone else. Removable once it is down.">reserved · u/{p.reserved_by}</span>
+          : providerByKey.get(p.provider)?.always_on
+          ? (p.assigned_bot_id
+              ? <span className="text-amber-300 text-xs" title="Assigned to this persona, but no Reddit account is tied to it yet - another persona can take it over">assigned · @{personaName.get(p.assigned_bot_id) ?? 'unknown'}</span>
+              : <span className="text-gray-500 text-xs">free</span>)
           : p.consumed_at
           ? <span className="text-red-400 text-xs" title="An account was registered through this IP - retired permanently, never offered again">retired</span>
           : p.assigned_bot_id
@@ -251,7 +276,14 @@ export default function ProxiesPage() {
       render: (p) => (
         <div className="flex gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => test.mutate(p.id)}>Test</Button>
-          <Button size="sm" variant="danger" onClick={() => del.mutate(p.id)}>✕</Button>
+          <Button
+            size="sm" variant="danger"
+            disabled={!!p.reserved_by && p.is_healthy}
+            title={p.reserved_by && p.is_healthy
+              ? `Reserved by u/${p.reserved_by} and working - removable once it is down (Test it first)`
+              : 'Remove'}
+            onClick={() => removeProxy(p)}
+          >✕</Button>
         </div>
       ),
     },

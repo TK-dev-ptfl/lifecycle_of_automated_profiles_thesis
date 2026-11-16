@@ -28,7 +28,7 @@ from app.models.proxy import Proxy, ProxyProtocol, ProxyType
 
 # Plain HTTP on purpose: it is the free endpoint, and through a proxy the
 # answer is the proxy's exit, which is the only thing being asked.
-GEO_URL = "http://ip-api.com/json/?fields=status,countryCode,timezone,query,isp,proxy,hosting"
+GEO_URL = "http://ip-api.com/json/?fields=status,countryCode,city,timezone,query,isp,proxy,hosting"
 PROBE_TIMEOUT_S = 10.0
 # ip-api allows 45 requests a minute; probing in small batches and stopping at
 # the first batch with a live proxy stays far inside that.

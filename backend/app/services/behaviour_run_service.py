@@ -31,8 +31,10 @@ from app.behaviour.environment import Target
 from app.behaviour.evaluation import detectors, mouse_model
 from app.behaviour.evaluation.trace_stats import trace_stats
 from app.behaviour.executor import Actor
+from app.behaviour import fingerprint_audit, worker_patch
 from app.behaviour.fingerprint import (
     fingerprint_for,
+    host_screen,
     launch as launch_fingerprinted,
     new_context as fingerprinted_context,
     read_real_browser,
@@ -246,6 +248,9 @@ class BehaviourRun:
     profile: dict = field(default_factory=dict)
     # The machine and browser the identity presented (behaviour.fingerprint).
     fingerprint: dict = field(default_factory=dict)
+    # Every signal read from inside the browser vs the fingerprint
+    # (behaviour.fingerprint_audit), checked before the target page opens.
+    persona_check: list = field(default_factory=list)
     # The proxy used and where it exits; no credentials.
     proxy: dict = field(default_factory=dict)
     # What the independent judges concluded: {"mouse_model", "rebrowser", "creepjs", "public"}.
@@ -277,7 +282,7 @@ class BehaviourRun:
             "evaluation": self.evaluation, "artifacts_dir": self.artifacts_dir,
             "stats": self.stats, "style": self.style, "manual_minutes": self.manual_minutes,
             "protocol": self.protocol, "status": self.status, "profile": self.profile,
-            "fingerprint": self.fingerprint, "logs": self.logs,
+            "fingerprint": self.fingerprint, "persona_check": self.persona_check, "logs": self.logs,
             "items": self.items, "score": self.score, "error": self.error,
             "started_at": self.started_at, "finished_at": self.finished_at,
             "elapsed_s": round(self.elapsed_s, 1),
@@ -433,13 +438,21 @@ async def _drive(run: BehaviourRun, scenario: Scenario) -> None:
             run.identity,
             country_code=proxy.country_code if proxy else None,
             timezone=proxy.timezone if proxy else None,
+            # A visible window must fit the real monitor; a headless one has none.
+            max_screen=None if run.headless else host_screen(),
         )
+        debug_port = worker_patch.free_port()
         browser, fp = await launch_fingerprinted(
             pw, fp, headless=run.headless, log=run.log,
-            proxy=proxy.playwright if proxy else None,
+            proxy=proxy.playwright if proxy else None, debug_port=debug_port,
         )
+        patcher = None
         try:
             fp = fp.bind(await read_real_browser(browser))
+            # Workers never get the context's init script; this patches each
+            # one (dedicated, shared, service) before it runs. Installed after
+            # bind(), since the patch carries the persona's core count.
+            patcher = await worker_patch.WorkerPatcher.install(debug_port, fp.page_script(), log=run.log)
             run.fingerprint = fp.summary()
             run.log(
                 f"fingerprint: {run.fingerprint['browser']} on {fp.os}, "
@@ -453,6 +466,19 @@ async def _drive(run: BehaviourRun, scenario: Scenario) -> None:
             # anyway so that stays true whatever the read above left behind.
             await context.clear_cookies()
             run.log("fresh browser profile, no cookies")
+
+            # Measured from inside the browser before the target opens: a run
+            # whose browser leaks the real machine measures nothing useful.
+            checks = await fingerprint_audit.audit(
+                context, fp, exit_ip=proxy.exit_ip if proxy else None,
+                exit_timezone=proxy.timezone if proxy else None)
+            run.persona_check = checks
+            run.log(f"persona check: {fingerprint_audit.summary(checks)}")
+            critical = [c for c in checks if not c["ok"] and c["critical"]]
+            if critical:
+                raise RuntimeError(
+                    f"the browser does not present the persona ({len(critical)} critical mismatch(es), "
+                    f"e.g. {critical[0]['signal']} in {critical[0]['where']}) - run stopped before the target")
             page = await context.new_page()
 
             run.log(f"opening {run.url}")
@@ -532,6 +558,8 @@ async def _drive(run: BehaviourRun, scenario: Scenario) -> None:
             run.status = "completed"
             run.log(f"read {len(run.items)} item(s) in {run.elapsed_s:.0f}s")
         finally:
+            if patcher is not None:
+                await patcher.close()
             await browser.close()
 
 
