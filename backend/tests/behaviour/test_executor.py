@@ -14,7 +14,7 @@ import math
 import pytest
 
 from app.behaviour.adapters.simulated import SimElement, SimulatedEnvironment
-from app.behaviour.environment import Environment, Target
+from app.behaviour.environment import Environment, Observation, Target
 from app.behaviour.executor import Actor, GoalFailed
 from app.behaviour.goals import ClickOn, Dwell, ScrollTo, TypeInto, WaitFor, Wander
 from app.behaviour.profile import AVERAGE, BRISK, CAREFUL, BehaviourProfile, derive_for
@@ -309,7 +309,12 @@ def test_derived_profiles_stay_within_plausible_bounds():
     for i in range(300):
         p = derive_for(f"identity-{i}")
         assert 18.0 <= p.typing_wpm <= 140.0
-        assert 0.0 <= p.typo_chance <= 0.06
+        # Centred on keys.typo_rate (~4.3% per character, from Dhakal et al.).
+        assert 0.0 < p.typo_chance <= 0.08
+        assert 0.02 <= p.rollover <= 0.75
+        assert 60.0 <= p.key_hold_ms <= 180.0
+        assert 3.2 <= p.pointing_throughput <= 5.4
+        assert 150.0 <= p.reading_wpm <= 350.0
         assert 0.15 <= p.aim_scatter <= 0.45
         assert 0.4 <= p.hesitancy <= 2.5
         assert p.patience_s >= 8.0
@@ -323,3 +328,99 @@ def test_a_profile_cannot_drift_mid_session():
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         AVERAGE.typing_wpm = 200.0  # type: ignore[misc]
+
+
+# --- literature-backed details (docs/behaviour/FEATURES.md) -------------------
+
+class _TimedMouse:
+    """Wraps the simulator's mouse to note the virtual time of each press and
+    release."""
+
+    def __init__(self, env):
+        self.env, self.inner, self.times = env, env.mouse, []
+
+    async def move(self, x, y, **kw):
+        await self.inner.move(x, y, **kw)
+
+    async def down(self, **kw):
+        self.times.append(("down", self.env.now()))
+        await self.inner.down(**kw)
+
+    async def up(self, **kw):
+        self.times.append(("up", self.env.now()))
+        await self.inner.up(**kw)
+
+
+@pytest.mark.asyncio
+async def test_click_hold_follows_the_persona_not_its_hesitancy():
+    """mouse.click_hold: a motor trait, so a hesitant person does not hold
+    the button longer."""
+    async def holds(profile) -> list[float]:
+        out = []
+        for _ in range(25):
+            env = world()
+            timed = _TimedMouse(env)
+            env.mouse = timed
+            await actor(env, profile).pursue([ClickOn(SIGNUP)])
+            (_, down), (_, up) = timed.times[-2:]
+            out.append((up - down) * 1000)
+        return out
+
+    import statistics
+    quick = await holds(AVERAGE.with_(click_hold_ms=70.0, hesitancy=2.0))
+    slow = await holds(AVERAGE.with_(click_hold_ms=140.0, hesitancy=0.5))
+    assert statistics.median(quick) == pytest.approx(70.0, rel=0.25)
+    assert statistics.median(slow) > statistics.median(quick) * 1.5
+
+
+@pytest.mark.asyncio
+async def test_a_target_that_appears_late_gets_a_reaction_time():
+    """mouse.reaction: the hand starts toward something a reaction time after
+    it appears, not on the frame it appears."""
+    env = world()
+    hidden = {"left": 3}
+    observe = env.observe
+
+    async def late(target):
+        if target.query == "signup" and hidden["left"] > 0:
+            hidden["left"] -= 1
+            return Observation(exists=False)
+        return await observe(target)
+
+    env.observe = late
+    a = actor(env, AVERAGE.with_(patience_s=5.0))
+    sleeps = []
+    sleep = env.sleep
+
+    async def record(seconds):
+        sleeps.append(seconds)
+        await sleep(seconds)
+
+    env.sleep = record
+    await a.pursue([WaitFor(SIGNUP)])
+    # Three polls of 0.25 s, then a reaction pause of ~240 ms.
+    assert sleeps[:3] == [0.25, 0.25, 0.25]
+    assert 0.1 < sleeps[3] < 1.0
+
+
+def test_reading_engagement_drifts_down_over_a_session():
+    """read.session_drift: humans read less as a session goes on; a reader
+    whose attention is the same on post 1 and post 60 is stationary."""
+    a = actor(world())
+    first = a._engagement()
+    a.items_read = 60
+    assert a._engagement() < first * 0.75
+    assert a._engagement() > 0.5
+
+
+@pytest.mark.asyncio
+async def test_free_text_may_keep_a_typo_and_is_not_verified():
+    """keys.uncorrected: in a comment a person leaves the odd error in; that
+    must not fail the goal the way it would in a credentials field."""
+    changed = 0
+    for _ in range(30):
+        env = world()
+        text = "this is a perfectly ordinary comment about the thread"
+        await actor(env, AVERAGE.with_(typo_chance=0.6)).pursue([TypeInto(EMAIL, text, free_text=True)])
+        changed += env.elements["email"].value != text
+    assert changed > 0

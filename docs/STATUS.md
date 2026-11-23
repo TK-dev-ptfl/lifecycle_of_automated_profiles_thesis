@@ -44,7 +44,7 @@ phase ran long; the experiment phase has not started.
 | Layer | State | Where | Gap |
 |---|---|---|---|
 | 3.3.1 Communication methods | 🟡 | `app/algorithm/methods/` + `MethodWrapper` | Only `official_api` is real (get_data, get_post, get_comments, reply_comment, upvote_post). `unofficial_api`, `http_requests`, `headless_browser`, `classical_browser` return hard-coded dicts. No `submit_post`, `follow`, `subscribe`. |
-| 3.3.2 Algorithmic layer | 🟡 | `app/behaviour/` | Strong: profiles per identity, goals, executor, mouse/keyboard/scroll/timing primitives, simulator + Playwright adapters, `ReadFeed`. Missing: upvote / comment / post / follow goals for Reddit; the "probabilistic post selector by interest profile" from 3.3.2. |
+| 3.3.2 Algorithmic layer | 🟡 | `app/behaviour/` | Strong: profiles per identity, goals, executor, mouse/keyboard/scroll/timing primitives, simulator + Playwright adapters, `ReadFeed`. Literature-calibrated since 2026-11-16 (behaviour 2026.11-lit1): every value in `reference.py`, mapping and calibration in [behaviour/FEATURES.md](behaviour/FEATURES.md); account-level `schedule.py` (rhythm, bursty sessions, ramp-up, action mix) and `evaluation/timing_stats.py`. Missing: upvote / comment / post / follow goals for Reddit; the "probabilistic post selector by interest profile" from 3.3.2; Social Lab measurements to replace the assumptions. |
 | ↳ link between 3.3.1 and 3.3.2 | ❌ | — | `app/algorithm` (methods) and `app/behaviour` (human input) are separate and do not call each other. The browser methods should be built on `app/behaviour`. `app/algorithm/skeletons/` holds a single example. |
 | 3.3.3 Task layer | 🟡 | `models/task.py`, `routers/tasks.py`, Tasks page | CRUD, types and `sync_mode` exist. **Nothing executes a task**; `app/tasks/types/` is empty. |
 | 3.3.4 Pipeline layer | 🟡 | `app/pipelines/` | See 3.5. `app/lifecycle/modes/` is empty. |
@@ -104,12 +104,14 @@ Write these up; they are finished, defensible contributions:
 
 1. **Behaviour layer** (3.7): goal/profile/environment/executor split, per-identity
    motor profiles, primitives, simulator vs. real browser. Source docstrings in
-   `app/behaviour/` are close to thesis-ready.
+   `app/behaviour/` are close to thesis-ready. Literature basis (chapter 2) and
+   the literature-to-code mapping: [behaviour/literature-review.md](behaviour/literature-review.md),
+   [behaviour/FEATURES.md](behaviour/FEATURES.md).
 2. **Fingerprint coherence** (3.4.3 + 2.4.2): the "coherent beats random" and
    "only claim what the engine can back up" rules in `fingerprint.py` are a direct
    application of Venugopalan et al. [9].
 3. **Evaluation harness** (new section in 3 or 4; fully documented, with literature and
-   validation, in [TEST_ENVIRONMENT.md](TEST_ENVIRONMENT.md)): feed lab, robotic negative
+   validation, in [behaviour/TEST_ENVIRONMENT.md](behaviour/TEST_ENVIRONMENT.md)): feed lab, robotic negative
    control (`behaviour/robotic.py`), manual human baseline, CreepJS + rebrowser,
    reCAPTCHA v3, run comparison (`behaviour_run_service.compare`).
 4. **Mouse classifier** (4 or 5): random forest on SapiMouse + Iliou + synthetic,

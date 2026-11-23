@@ -64,6 +64,10 @@ class TypeInto:
     target: Target
     text: str
     verify: bool = True
+    # Free text (a comment, a post): a person leaves the odd typo in
+    # (keys.uncorrected). Never for credentials or anything validated, and it
+    # turns off `verify`, since the field will not hold exactly `text`.
+    free_text: bool = False
 
 
 @dataclass(frozen=True)

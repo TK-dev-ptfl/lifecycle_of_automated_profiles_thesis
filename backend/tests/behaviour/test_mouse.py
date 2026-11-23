@@ -88,13 +88,17 @@ def test_human_path_ends_exactly_on_target():
 
 def test_human_path_speeds_up_then_slows_down():
     """Constant speed is what sampling a curve at even steps gives; a hand
-    accelerates out of rest and decelerates into the target."""
-    for _ in range(20):
+    accelerates out of rest and decelerates into the target - and spends most
+    of the movement decelerating, so the peak comes early (Phillips & Triggs
+    2000: ~29% of movement time; see test_literature_calibration)."""
+    early = 0
+    for _ in range(40):
         speeds = _speeds(mouse.human_path(START, END))
-        third = len(speeds) // 3
-        middle = sum(speeds[third:2 * third]) / third
-        assert middle > 1.5 * sum(speeds[:3]) / 3
-        assert middle > 1.5 * sum(speeds[-3:]) / 3
+        peak = max(range(len(speeds)), key=speeds.__getitem__)
+        assert speeds[peak] > 2.0 * sum(speeds[:2]) / 2
+        assert speeds[peak] > 2.0 * sum(speeds[-3:]) / 3
+        early += peak < len(speeds) / 2
+    assert early > 30, "the speed peak should usually come in the first half"
 
 
 def test_human_path_takes_longer_for_longer_trips():

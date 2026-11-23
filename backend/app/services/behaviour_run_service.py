@@ -16,6 +16,7 @@ this process, so there is nothing to persist.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import time
 import traceback
@@ -41,6 +42,7 @@ from app.behaviour.fingerprint import (
 )
 from app.behaviour.goals import ClickOn, Dwell, FeedSchema, ReadFeed, ScrollTo, TypeInto, Wander
 from app.behaviour.profile import derive_for
+from app.behaviour.reference import BEHAVIOUR_VERSION
 from app.behaviour.robotic import RoboticActor
 from app.services import run_proxy_service
 
@@ -404,16 +406,14 @@ async def _drive(run: BehaviourRun, scenario: Scenario) -> None:
     from playwright.async_api import async_playwright
 
     profile = derive_for(run.identity)
+    # Every trait, plus the behaviour version, so a run can be tied to exactly
+    # the model and literature values it ran with (reference.BEHAVIOUR_VERSION).
     run.profile = {
-        "typing_wpm": round(profile.typing_wpm),
-        "key_hold_ms": round(profile.key_hold_ms),
-        "hesitancy": round(profile.hesitancy, 2),
-        "aim_scatter": round(profile.aim_scatter, 2),
-        "path_curviness": round(profile.path_curviness, 2),
-        "restlessness": round(profile.restlessness, 2),
-        "reads_with_cursor": round(profile.reads_with_cursor, 2),
-        "patience_s": round(profile.patience_s),
-        "wander_range": list(profile.wander_range),
+        "behaviour_version": BEHAVIOUR_VERSION,
+        **{
+            name: (list(value) if isinstance(value, tuple) else round(value, 3))
+            for name, value in dataclasses.asdict(profile).items()
+        },
     }
     run.log(f"persona {run.identity}: {run.profile}")
 

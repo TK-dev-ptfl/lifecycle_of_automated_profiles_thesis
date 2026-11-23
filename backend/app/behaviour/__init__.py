@@ -12,6 +12,13 @@
     executor.py      HOW   - an Actor that pursues goals in an environment, with a
                              profile deciding the manner.
 
+    reference.py           every number taken from the literature, with its
+                           source and how firm it is; docs/behaviour/FEATURES.md
+                           maps each to the code and the test that checks it.
+    schedule.py      WHEN  - which hours and days a persona is online, how its
+                           sessions are spaced, and how often it votes,
+                           comments or posts.
+
     primitives/            one physical act each (paths, drags, clicks, keystroke
                            rhythm, wheel notches), testable in isolation.
     algorithms/            older compositions kept for the email pipeline.

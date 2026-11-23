@@ -8,8 +8,11 @@ swapped for a recorder.
 from __future__ import annotations
 
 import asyncio
+import math
 import random
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Optional
+
+from app.behaviour import reference as ref
 
 Sleeper = Callable[[float], Awaitable[None]]
 
@@ -57,44 +60,35 @@ async def read(sleeper: Sleeper = _real_sleep) -> float:
     return await pause(2.2, spread=0.55, cap_s=12.0, sleeper=sleeper)
 
 
-def keystroke_delay_ms(words_per_minute: float = 48.0) -> float:
-    """Milliseconds between two keystrokes for a given typing speed.
-
-    48 wpm is unremarkable touch-typing. Five characters per word is the
-    standard convention for converting wpm to keystrokes. The per-key jitter is
-    wide on purpose: evenly spaced keystrokes are one of the most obvious tells
-    there is, and real inter-key gaps vary by a factor of several.
-    """
-    per_key_ms = 60_000.0 / max(1.0, words_per_minute * 5.0)
-    return max(12.0, random.lognormvariate(0.0, 0.42) * per_key_ms)
-
-
-def keystroke_hold_ms(median_ms: float = 86.0) -> float:
-    """How long one key stays down, from keydown to keyup.
-
-    Calibrated on the CMU keystroke benchmark (Killourhy & Maxion, DSN 2009;
-    51 typists, 224,400 key holds): median 86 ms, 5th-95th percentile
-    49-145 ms, and log-normal with a sigma of about 0.34. A key released the
-    instant it goes down - what Playwright's press() does without a delay -
-    is held for 0-2 ms, which no keyboard produces.
-    """
-    return min(3.0 * median_ms, max(25.0, random.lognormvariate(0.0, 0.34) * median_ms))
-
-
-def reading_time_s(text: str, words_per_minute: float = 220.0) -> float:
-    """How long it plausibly takes to read a passage.
-
-    Silent reading of ordinary prose runs around 200-250 wpm, so time spent on a
-    post should scale with how much it says. That matters more than it sounds:
-    dwelling for a constant interval on every item regardless of length is a
-    flat, machine-shaped signal, and dwelling for *no* time at all while still
-    emitting scroll events is worse.
-
-    The floor covers the glance a short post still costs - you look at it, parse
-    who wrote it, and decide to move on, and that is never instant.
-    """
+def reading_time_s(text: str, words_per_minute: float = float(ref.READING_WPM)) -> float:
+    """Time to read a passage straight through at a persona's reading speed
+    (read.wpm: 238 wpm silent, Brysbaert 2019). No jitter: item_dwell_s adds
+    how people actually spend time on a post."""
     words = max(1, len(text.split()))
-    seconds = (words / max(60.0, words_per_minute)) * 60.0
-    # Jitter, because nobody reads two posts at the same speed - and skimming is
-    # as human as reading, hence the wide lower spread.
-    return max(0.35, lognormal_delay(seconds, spread=0.5, cap_s=seconds * 6 + 2))
+    return words / max(60.0, words_per_minute) * 60.0
+
+
+def item_dwell_s(
+    text: str,
+    *,
+    words_per_minute: float = float(ref.READING_WPM),
+    shape: float = float(ref.DWELL_SHAPE),
+    engagement: float = 1.0,
+    rng: Optional[random.Random] = None,
+) -> float:
+    """How long one post in a feed is looked at.
+
+    Reading time scaled by a Weibull draw with mean 1 and shape k < 1
+    (read.dwell_shape, Liu, White & Dumais 2010): most posts get a fraction of
+    their reading time - screened and skipped - and a few get read in full or
+    re-read, the heavy tail. A constant dwell per post, or one that is simply
+    proportional to length, is a flat, machine-shaped signal.
+
+    engagement < 1 shortens it; the executor lowers it as a session goes on
+    (read.session_drift). Never below a glance (read.glance).
+    """
+    rng = rng or random
+    full = reading_time_s(text, words_per_minute)
+    scale = 1.0 / math.gamma(1.0 + 1.0 / shape)
+    share = min(4.0, rng.weibullvariate(scale, shape))
+    return max(float(ref.GLANCE_S) * rng.uniform(0.8, 1.4), full * share * engagement)

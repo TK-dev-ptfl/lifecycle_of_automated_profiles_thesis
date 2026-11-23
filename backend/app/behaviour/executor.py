@@ -7,6 +7,7 @@ is driving.
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional
@@ -20,7 +21,8 @@ from app.behaviour.goals import (
 from app.behaviour.primitives import keyboard as keyboard_primitives
 from app.behaviour.primitives import mouse as mouse_primitives
 from app.behaviour.primitives import scroll as scroll_primitives
-from app.behaviour.primitives.timing import lognormal_delay, reading_time_s
+from app.behaviour import reference as ref
+from app.behaviour.primitives.timing import item_dwell_s, lognormal_delay
 from app.behaviour.profile import AVERAGE, BehaviourProfile
 
 Logger = Callable[[str], None]
@@ -53,6 +55,8 @@ class Actor:
     collected: list[dict] = field(default_factory=list)
     # False until the cursor has come onto the page. See _ensure_entered.
     entered: bool = False
+    # Posts read this session; reading engagement drifts with it.
+    items_read: int = 0
 
     def __post_init__(self) -> None:
         viewport = self.env.viewport()
@@ -98,7 +102,7 @@ class Actor:
     async def _move_along(self, to: Point, target_size: float) -> None:
         """One continuous movement from where the cursor is to `to`."""
         for x, y, wait in mouse_primitives.human_path(
-            self.at, to, curviness=self.profile.path_curviness, target_size=target_size,
+            self.at, to, target_size=target_size, **self.profile.pointing(),
         ):
             # The bow of a path near an edge can carry it a few pixels past it;
             # clamped, so the pointer never leaves the page mid-gesture.
@@ -108,24 +112,11 @@ class Actor:
         self.at = to
 
     async def _travel(self, to: Point, target_size: float = 40.0) -> None:
-        """Gets the cursor to `to` as an aimed movement.
-
-        Long aimed movements are often two: a fast primary one that lands near
-        the target, then a small corrective one onto it. Making every long trip
-        in one perfectly aimed stroke is the more mechanical option.
-        """
+        """Gets the cursor to `to` as one aimed movement. The primary stroke,
+        any overshoot and the corrective submovements are all inside it
+        (primitives.mouse.plan_movement)."""
         await self._ensure_entered()
-        to = self._clamp(to)
-        distance = ((to[0] - self.at[0]) ** 2 + (to[1] - self.at[1]) ** 2) ** 0.5
-        if distance > 260 and random.random() < 0.45:
-            short = random.uniform(0.02, 0.06)
-            near = self._clamp((
-                to[0] - (to[0] - self.at[0]) * short + random.uniform(-6, 6),
-                to[1] - (to[1] - self.at[1]) * short + random.uniform(-6, 6),
-            ))
-            await self._move_along(near, target_size * 2)
-            await self.env.sleep(random.uniform(0.04, 0.14))
-        await self._move_along(to, target_size)
+        await self._move_along(self._clamp(to), target_size)
 
     async def _idle(self, seconds: float, region: Optional[Box] = None) -> None:
         """Lets `seconds` pass the way they pass with a hand on the mouse.
@@ -174,7 +165,9 @@ class Actor:
         self.at = end
 
     async def _scroll(self, notches: int) -> None:
-        await scroll_primitives.wheel(_ScrollShim(self.env), notches, sleeper=self.env.sleep)
+        await scroll_primitives.wheel(
+            _ScrollShim(self.env), notches, interval_ms=self.profile.notch_interval_ms, sleeper=self.env.sleep,
+        )
         # A wheel scroll animates on after the last notch: what is on screen has
         # not settled until it stops, and nobody reads mid-glide either.
         await self.env.sleep(max(0.3, lognormal_delay(0.55 * self.profile.hesitancy, cap_s=3.0)))
@@ -182,7 +175,10 @@ class Actor:
     async def _click_here(self) -> None:
         await self._pause(self.profile.settle_s())
         await self.env.mouse.down()
-        await self._pause(self.profile.settle_s() * 0.8)
+        # The hold is motor, not attention: the persona's own median, not
+        # scaled by hesitancy [mouse.click_hold].
+        hold_ms = min(400.0, random.lognormvariate(math.log(self.profile.click_hold_ms), 0.25))
+        await self.env.sleep(hold_ms / 1000.0)
         await self.env.mouse.up()
 
     async def _resolve(self, goal: Goal, target: Target, timeout_s: Optional[float] = None) -> Observation:
@@ -197,6 +193,10 @@ class Actor:
         while True:
             observation = await self.env.observe(target)
             if observation.actionable:
+                if waited > 0:
+                    # It just appeared: the hand starts toward it a reaction
+                    # time later, not on the same frame [mouse.reaction].
+                    await self.env.sleep(lognormal_delay(float(ref.REACTION_MS) / 1000.0, spread=0.25, cap_s=1.0))
                 return observation
             if waited >= budget:
                 raise GoalFailed(
@@ -252,7 +252,8 @@ class Actor:
                     return
             direction = 1 if (observation.box is None or observation.box.y > 0) else -1
             await scroll_primitives.wheel(
-                _ScrollShim(self.env), direction * 2, sleeper=self.env.sleep
+                _ScrollShim(self.env), direction * 2,
+                interval_ms=self.profile.notch_interval_ms, sleeper=self.env.sleep,
             )
             await self._pause(0.25 * self.profile.hesitancy)
         raise GoalFailed(goal, f"could not bring {goal.target} into view")
@@ -267,12 +268,6 @@ class Actor:
             # whatever sits at the edge instead - a silent misclick.
             raise GoalFailed(goal, f"{goal.target} is off screen at ({point[0]:.0f}, {point[1]:.0f}); ScrollTo it first")
         size = max(8.0, min(observation.box.width, observation.box.height))
-
-        await self._ensure_entered()
-        if random.random() < self.profile.overshoot_chance:
-            past = mouse_primitives.overshoot_point(point, self.at)
-            if past is not None:
-                await self._move_along(self._clamp(past), size * 2)
 
         await self._travel(point, size)
         await self._pause(self.profile.think_s())
@@ -290,6 +285,8 @@ class Actor:
             words_per_minute=self.profile.typing_wpm,
             typo_chance=self.profile.typo_chance,
             hold_ms=self.profile.key_hold_ms,
+            rollover=self.profile.rollover,
+            uncorrected_rate=float(ref.UNCORRECTED_RATE) if goal.free_text and self.profile.typo_chance else 0.0,
             sleeper=self.env.sleep,
         )
         corrections = sent.count("Backspace")
@@ -299,7 +296,7 @@ class Actor:
         )
         await self._pause(self.profile.think_s() * 0.7)
 
-        if goal.verify:
+        if goal.verify and not goal.free_text:
             observation = await self.env.observe(goal.target)
             if observation.value != goal.text:
                 raise GoalFailed(
@@ -329,8 +326,10 @@ class Actor:
             bring the next post up, then stops while it is read. That stop-start
             rhythm is what reading looks like from the page's side.
           - each post is dwelt on for a time proportional to how much it says
-            (reading_time_s), so a one-line post costs a glance and a long one
-            costs real seconds - with the hand alive meanwhile.
+            (item_dwell_s): mostly screened, now and then read in full, so a
+            one-line post costs a glance and a long one can cost real seconds -
+            with the hand alive meanwhile. Reading gets shorter as the session
+            goes on, the way it does for people.
           - scrolling continues only while new items keep appearing; a feed that
             stops yielding them ends the goal instead of scrolling forever.
 
@@ -391,7 +390,8 @@ class Actor:
         region = Box(box.x + box.width * 0.05, top, box.width * 0.9, max(bottom - top, 1.0))
 
         body = " ".join(str(v) for v in item.fields.values())
-        seconds = reading_time_s(body) * self.profile.hesitancy
+        seconds = item_dwell_s(body, words_per_minute=self.profile.reading_wpm, engagement=self._engagement())
+        self.items_read += 1
 
         if random.random() < self.profile.reads_with_cursor:
             # Line by line through the upper part of the post, where its text
@@ -416,6 +416,14 @@ class Actor:
         preview = (item.fields.get("body") or body)[:48]
         self.log(f"read item {item.index} in {seconds:.1f}s: {preview!r}")
         return dict(item.fields)
+
+    def _engagement(self) -> float:
+        """How fully posts are read at this point in the session: 1 at the
+        start, sinking toward 1 - read.session_drift. People drift within a
+        session (Pozzana & Ferrara 2020; Singer et al. 2016); a reader whose
+        attention is the same on post 1 and post 60 is stationary like a bot."""
+        drift = float(ref.SESSION_DRIFT)
+        return 1.0 - drift * (1.0 - math.exp(-self.items_read / float(ref.SESSION_DRIFT_ITEMS)))
 
     # --- the loop ----------------------------------------------------------
     async def pursue(self, goals: Iterable[Goal]) -> None:

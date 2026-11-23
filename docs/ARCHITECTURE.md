@@ -66,23 +66,29 @@ the functions, injecting the context when the first parameter is `context`.
 Results use one shape: `{"ok", "status_code", "data" | "error"}`.
 
 ### Algorithm layer — `app/behaviour/`
-Four parts, each usable alone (package docstring in `app/behaviour/__init__.py`):
+Four parts, each usable alone (package docstring in `app/behaviour/__init__.py`).
+Every number taken from the literature is in `reference.py`; the mapping from
+literature to code to tests, and what we still measure ourselves, is
+[behaviour/FEATURES.md](behaviour/FEATURES.md). All behaviour docs (literature
+review, notes, features, test environment): [behaviour/](behaviour/README.md).
 
 | File | Role |
 |---|---|
-| `profile.py` | **Who**: typing speed, hesitancy, aim scatter, patience. `derive_for(identity)` gives a stable, distinct profile per identity. |
+| `reference.py` | Every literature value as a `Ref` (value, units, source, basis: literature / direction / assumption, and how an assumption will be measured). `BEHAVIOUR_VERSION`, recorded with every run. |
+| `profile.py` | **Who**: typing speed, key hold, rollover, pointing throughput, heading error, click hold, reading speed, hesitancy, patience. `derive_for(identity)` gives a stable, distinct profile per identity, spread the way people differ. |
 | `goals.py` | **What**: `ClickOn`, `TypeInto`, `ScrollTo`, `Wander`, `Dwell`, `WaitFor`, `ReadFeed` + `FeedSchema`. No coordinates or timings. |
 | `environment.py` | **Where**: the port (viewport, observe target, scroll, sleep, mouse, keyboard). |
 | `executor.py` | **How**: `Actor` pursues goals in an environment with a profile. |
-| `primitives/` | One physical act each: mouse paths, keystroke rhythm, wheel notches, timing distributions. |
+| `primitives/` | One physical act each: sigma-lognormal pointing with submovements (`mouse.py`), a key-down/up timeline with rollover and late-noticed typos (`keyboard.py`), wheel notches, reading dwell (`timing.py`). |
+| `schedule.py` | **When**: per-persona daily/weekly rhythm, bursty session starts, session length, new-account ramp-up; `ActionMix` (vote/comment/post per post read). For the warm-up pipeline and task executor. |
 | `adapters/` | `SimulatedEnvironment` (in-memory, virtual clock) and `PlaywrightEnvironment` (real page). |
 | `fingerprint.py` | What the machine says about itself, derived per identity; rules: coherence over randomness, only claim what the engine backs up in every frame and worker. `host_screen()` + `max_screen` keep a headed window's screen within the real monitor. |
 | `worker_patch.py` | Installs the page patch in every dedicated, shared and service worker before it runs, over its own DevTools connection on a free local port (`add_init_script` never reaches workers, which otherwise report the real GPU and cores). Used by manual Reddit creation and behaviour runs. |
-
-Per-persona vs shared with the host: GPU strings, canvas noise, screen, scale, viewport, CPU core count (capped at the host's), language and clock are the persona's. Memory (also sent as the `Sec-CH-Device-Memory` client hint), OS, Chrome version and installed fonts are the host's, shared by every persona on one PC - a limitation to state in the thesis; separate machines or VMs remove it.
 | `fingerprint_audit.py` | Reads every signal from inside a launched browser (page, iframe, workers, request headers, WebRTC) on a local probe page and compares it with the fingerprint. Manual Reddit creation runs it before opening any site and stops on a critical mismatch. |
 | `robotic.py` | Deliberately robotic reader: the negative control for every check. |
-| `evaluation/` | Independent judges: `detectors.py` (CreepJS, rebrowser, public pages), `mouse_features.py` + `mouse_model.py` (random-forest classifier, pure-Python inference), `trace_stats.py` (raw input statistics). |
+| `evaluation/` | Independent judges: `detectors.py` (CreepJS, rebrowser, public pages), `mouse_features.py` + `mouse_model.py` (random-forest classifier, pure-Python inference), `trace_stats.py` (raw input statistics). `timing_stats.py`: account-level timing as the detection literature measures it (burstiness, memory, entropy, rhythm, clock alignment, synchrony) for fleet logs and Social Lab alike. `calibration.py`: generated behaviour vs the literature values. |
+
+Per-persona vs shared with the host: GPU strings, canvas noise, screen, scale, viewport, CPU core count (capped at the host's), language and clock are the persona's. Memory (also sent as the `Sec-CH-Device-Memory` client hint), OS, Chrome version and installed fonts are the host's, shared by every persona on one PC - a limitation to state in the thesis; separate machines or VMs remove it.
 
 Behaviour runs are started from the Algorithm page and executed by
 `services/behaviour_run_service.py` (scenarios: feed lab with the human-like algorithm,
@@ -92,7 +98,7 @@ picks a working proxy read-only, without touching the identity pool.
 Classifier training lives outside `app/`: `backend/tests/behaviour/test_env/bot_model/`
 (see its README and REPORT). Training needs `requirements-eval.txt`; scoring does not.
 How the whole test environment measures human-likeness, and why that is valid:
-[TEST_ENVIRONMENT.md](TEST_ENVIRONMENT.md).
+[behaviour/TEST_ENVIRONMENT.md](behaviour/TEST_ENVIRONMENT.md).
 
 ### Task layer — `app/models/task.py`, `routers/tasks.py`
 `TaskType` (scrape, post, engage, monitor, seed, vote), `SyncMode`

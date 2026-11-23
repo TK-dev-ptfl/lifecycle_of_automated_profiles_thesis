@@ -41,14 +41,24 @@ class RecordingMouse:
 
 class RecordingKeyboard:
     def __init__(self) -> None:
+        # Every key that went down, in order, whether by press() or down().
         self.pressed: list[str] = []
         self.typed: list[str] = []
-        # The delay passed to each press: how long the key was held, in ms.
+        # The delay passed to each press(): how long the key was held, in ms.
         self.holds: list[Optional[float]] = []
+        # ("down" | "up", key) for the down/up path, in order.
+        self.events: list[tuple[str, str]] = []
 
     async def press(self, key: str, *, delay: Optional[float] = None) -> None:
         self.pressed.append(key)
         self.holds.append(delay)
+
+    async def down(self, key: str) -> None:
+        self.pressed.append(key)
+        self.events.append(("down", key))
+
+    async def up(self, key: str) -> None:
+        self.events.append(("up", key))
 
     async def type(self, text: str, *, delay: Optional[float] = None) -> None:
         self.typed.append(text)

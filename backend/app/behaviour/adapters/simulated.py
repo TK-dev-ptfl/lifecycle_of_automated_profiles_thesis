@@ -196,6 +196,15 @@ class _SimKeyboard:
         self.env = env
 
     async def press(self, key: str, *, delay: Optional[float] = None) -> None:
+        await self.down(key)
+        await self.up(key)
+
+    async def up(self, key: str) -> None:
+        self.env.events.append(("keyup", self.env.focused, key))
+
+    async def down(self, key: str) -> None:
+        """Like a browser: the character lands on keydown, so a key held while
+        the next goes down (rollover) still types in order."""
         self.env.events.append(("key", self.env.focused, key))
         element = self.env.elements.get(self.env.focused or "")
         if element is None or element.kind != "input":
