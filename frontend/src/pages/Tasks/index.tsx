@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { getTaskAlgorithms, type TaskAlgorithm } from '../../api/tasks'
 import { getTasks, createTask, updateTask, deleteTask, runTask, pauseTask, stopTask, getTaskBots, assignBots, unassignBots } from '../../api/tasks'
 import { getPlatforms } from '../../api/platforms'
 import { getBots, runBot } from '../../api/bots'
@@ -87,16 +88,27 @@ function TopicInput({ topics, onChange }: { topics: string[]; onChange: (t: stri
 
 // ─── Algorithm picker ─────────────────────────────────────────────────────────
 
+// The backend's algorithms (app/tasks/types) in the picker's shape.
+function toAlgorithmDef(a: TaskAlgorithm): AlgorithmDef {
+  return {
+    id: a.key, label: a.label, parent: 'BrowserAlgorithm', rootParent: 'BaseAlgorithm',
+    platform: a.platform, platformDisplay: a.platform === 'reddit' ? 'Reddit' : a.platform,
+    resultType: a.task_type === 'scrape' ? 'data' : 'engagement',
+    compatibleMethods: [a.method as MethodType], description: a.description, code: '',
+  }
+}
+
 function AlgorithmPicker({
-  selectedId, method, onSelect,
+  catalogue, selectedId, method, onSelect,
 }: {
+  catalogue: AlgorithmDef[]
   selectedId: string
   method: MethodType | ''
   onSelect: (alg: AlgorithmDef) => void
 }) {
   const filtered = method
-    ? ALGORITHM_CATALOGUE.filter(a => a.compatibleMethods.includes(method as MethodType))
-    : ALGORITHM_CATALOGUE
+    ? catalogue.filter(a => a.compatibleMethods.includes(method as MethodType))
+    : catalogue
 
   const groups = filtered.reduce<Record<string, AlgorithmDef[]>>((acc, a) => {
     const key = a.parent
@@ -169,11 +181,22 @@ function TaskDefinitionModal({
   const [method, setMethod] = useState<MethodType | ''>(parsed.method ?? '')
   const [algorithmId, setAlgorithmId] = useState(parsed.algorithm_id ?? '')
   const [platformId, setPlatformId] = useState(task?.platform_id ?? '')
+  // When each assigned account runs (app/tasks/schedule.py): sessions drawn
+  // from the persona's own rhythm over `days`, each at most `max_session_min`.
+  const [days, setDays] = useState(Number(task?.schedule?.days ?? 7))
+  const [maxSessionMin, setMaxSessionMin] = useState(Number(task?.schedule?.max_session_min ?? 20))
 
-  const selectedAlg = ALGORITHM_CATALOGUE.find(a => a.id === algorithmId)
+  const { data: backendAlgorithms = [] } = useQuery({ queryKey: ['task-algorithms'], queryFn: getTaskAlgorithms })
+  const catalogue = [...backendAlgorithms.map(toAlgorithmDef), ...ALGORITHM_CATALOGUE]
+  const selectedAlg = catalogue.find(a => a.id === algorithmId)
 
   function handleAlgSelect(alg: AlgorithmDef) {
     setAlgorithmId(alg.id)
+    const backend = backendAlgorithms.find(a => a.key === alg.id)
+    if (backend) {
+      setType(backend.task_type as TaskType)
+      setMethod(backend.method as MethodType)
+    }
     const matched = platformForAlgorithm(alg, platforms)
     if (matched) setPlatformId(matched.id)
   }
@@ -205,11 +228,12 @@ function TaskDefinitionModal({
   })
 
   function handleSave() {
-    const payload: Record<string, unknown> = { goal, method, algorithm_id: algorithmId }
+    const payload: Record<string, unknown> = { ...(task?.payload ?? {}), goal, method, algorithm_id: algorithmId }
+    const schedule = { mode: 'persona_rhythm', days, max_session_min: maxSessionMin }
     if (isEdit) {
-      updateMut.mutate({ id: task!.id, data: { name, type, concurrency, payload } as Partial<Task> })
+      updateMut.mutate({ id: task!.id, data: { name, type, concurrency, payload, schedule } as Partial<Task> })
     } else {
-      createMut.mutate({ name, type, concurrency, platform_id: platformId, payload } as Partial<Task>)
+      createMut.mutate({ name, type, concurrency, platform_id: platformId, payload, schedule } as Partial<Task>)
     }
   }
 
@@ -244,7 +268,7 @@ function TaskDefinitionModal({
             label="Type"
             value={type}
             onChange={e => setType(e.target.value as TaskType)}
-            options={['scrape', 'post', 'engage', 'monitor', 'seed', 'vote'].map(t => ({ value: t, label: t }))}
+            options={['scrape', 'post', 'engage', 'monitor', 'seed', 'vote', 'warmup'].map(t => ({ value: t, label: t }))}
           />
           <Input label="Concurrency" type="number" value={concurrency} onChange={e => setConcurrency(+e.target.value)} />
         </div>
@@ -303,7 +327,7 @@ function TaskDefinitionModal({
 
             <div className="rounded-xl border border-gray-700/50 bg-gray-900/40 p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">Algorithm</p>
-              <AlgorithmPicker selectedId={algorithmId} method={method} onSelect={handleAlgSelect} />
+              <AlgorithmPicker catalogue={catalogue} selectedId={algorithmId} method={method} onSelect={handleAlgSelect} />
               {selectedAlg && (
                 <div className="mt-3 pt-3 border-t border-gray-700/40 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -316,6 +340,18 @@ function TaskDefinitionModal({
                   <p className="text-xs text-gray-500">{selectedAlg.description}</p>
                 </div>
               )}
+            </div>
+
+            <div className="rounded-xl border border-gray-700/50 bg-gray-900/40 p-4 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Schedule</p>
+              <p className="text-xs text-gray-500">
+                Each assigned account gets its own session times from its persona's daily rhythm and timezone
+                (irregular gaps, slower start for a new account). Sessions run while the task is running.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <Input label="Days" type="number" value={days} onChange={e => setDays(Math.max(1, +e.target.value))} />
+                <Input label="Max session (min)" type="number" value={maxSessionMin} onChange={e => setMaxSessionMin(Math.max(1, +e.target.value))} />
+              </div>
             </div>
 
             <div className="rounded-xl border border-gray-700/50 bg-gray-900/40 p-4">

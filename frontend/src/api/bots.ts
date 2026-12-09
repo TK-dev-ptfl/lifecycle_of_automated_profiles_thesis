@@ -57,3 +57,12 @@ export const getBotFlags = async (id: string) => {
   const { data } = await api.get<Log[]>(`/api/bots/${id}/flags`)
   return data
 }
+
+// A status check done by hand (backend: POST /api/bots/{id}/status-check).
+export const recordStatusCheck = async (
+  id: string,
+  body: { state: string; karma?: number | null; note?: string; evidence?: string },
+) => {
+  const { data } = await api.post(`/api/bots/${id}/status-check`, body)
+  return data
+}

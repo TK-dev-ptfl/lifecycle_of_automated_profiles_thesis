@@ -16,6 +16,9 @@ class TaskType(str, enum.Enum):
     monitor = "monitor"
     seed = "seed"
     vote = "vote"
+    # Passive use that builds an account's history before it does anything
+    # else (app.tasks.types.passive_browse).
+    warmup = "warmup"
 
 
 class TaskStatus(str, enum.Enum):

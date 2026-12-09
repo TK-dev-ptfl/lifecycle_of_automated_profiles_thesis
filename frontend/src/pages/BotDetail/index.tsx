@@ -13,6 +13,7 @@ import { DataTable, Column } from '../../components/ui/DataTable'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import type { Log } from '../../types'
 import { format, formatDistanceToNow } from 'date-fns'
+import { StatusCheck } from './StatusCheck'
 import { ALGORITHM_CATALOGUE, METHOD_LABELS, RESULT_COLOURS, type AlgorithmDef } from '../../data/algorithms'
 
 // ─── Email from localStorage ──────────────────────────────────────────────────
@@ -255,6 +256,8 @@ export default function BotDetailPage() {
                   {(bot.status === 'flagged' || bot.status === 'banned') && <Badge variant="danger" label={bot.status} className="mt-2" />}
                 </Section>
               </div>
+
+              <StatusCheck bot={bot} />
 
               <div className="grid grid-cols-2 gap-4">
                 <Section title="Bot configuration">

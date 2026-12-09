@@ -8,8 +8,21 @@ from app.auth.utils import get_current_user
 from app.schemas.bot import BotCreate, BotUpdate, BotResponse, BotSetModeRequest, BotStatsResponse, LogResponse
 from app.services import bot_service
 from app.models.bot import BotStatus
+from pydantic import BaseModel
+from app.monitoring import health_checker
 
 router = APIRouter(prefix="/api/bots", tags=["bots"])
+
+
+class StatusCheckRequest(BaseModel):
+    """A status check done by hand: what the account showed, verbatim. The
+    only way to see a shadowban (the profile looked up from a separate,
+    logged-out window)."""
+
+    state: str
+    karma: Optional[int] = None
+    note: str = ""
+    evidence: str = ""
 
 
 @router.get("", response_model=list[BotResponse])
@@ -109,3 +122,18 @@ async def get_bot_stats(bot_id: UUID, db: AsyncSession = Depends(get_db), _: str
 @router.get("/{bot_id}/flags", response_model=list)
 async def get_bot_flags(bot_id: UUID, db: AsyncSession = Depends(get_db), _: str = Depends(get_current_user)):
     return await bot_service.get_bot_flags(db, bot_id)
+
+
+@router.post("/{bot_id}/status-check")
+async def status_check(bot_id: UUID, body: StatusCheckRequest, db: AsyncSession = Depends(get_db),
+                       _: str = Depends(get_current_user)):
+    bot = await bot_service.get_bot(db, bot_id)
+    if not bot:
+        raise HTTPException(status_code=404, detail="Bot not found")
+    try:
+        health_checker.manual_check(db, bot, body.state, karma=body.karma, note=body.note,
+                                    evidence=body.evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return {"ok": True, "lifecycle": health_checker.lifecycle_of(bot)}

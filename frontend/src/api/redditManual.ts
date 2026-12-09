@@ -117,3 +117,12 @@ export const discardManualRun = async (identityId: string) =>
   (await api.post<ManualRun>(`${BASE}/${identityId}/discard`)).data
 
 export const forgetManualRun = async (identityId: string) => api.delete(`${BASE}/${identityId}`)
+
+// A Reddit account made elsewhere, added to the fleet by hand (Fleet page).
+export const addExistingAccount = async (body: {
+  identity_id: string
+  username: string
+  password: string
+  reddit_created?: string | null
+  note?: string
+}) => (await api.post<{ bot_id: string; username: string }>(`${BASE}/existing`, body)).data

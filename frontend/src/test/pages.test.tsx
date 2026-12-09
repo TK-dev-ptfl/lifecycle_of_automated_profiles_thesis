@@ -36,6 +36,22 @@ vi.mock('../api/tasks', () => ({
   runTask: vi.fn().mockResolvedValue({ id: 't1', status: 'running' }),
   pauseTask: vi.fn().mockResolvedValue({ id: 't1', status: 'paused' }),
   stopTask: vi.fn().mockResolvedValue({ id: 't1', status: 'failed' }),
+  getTaskAlgorithms: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('../api/monitoring', () => ({
+  getRuns: vi.fn().mockResolvedValue({
+    accounts: [{
+      bot_id: 'b1', name: 'pilot_one', created_at: new Date().toISOString(), task: 'Warm-up', task_status: 'running',
+      state: 'shadowbanned', since: new Date().toISOString(), layer: 'account',
+      sessions: { planned: 9, done: 3, missed: 1, skipped: 0, failed: 0 }, next_session: null,
+      barrier_at: new Date().toISOString(), barrier: 'state active -> shadowbanned (manual)', last_check_at: new Date().toISOString(),
+    }],
+    events: [{ id: 'e1', at: new Date().toISOString(), account: 'pilot_one', level: 'flag', category: 'detection',
+               message: 'checked by hand: shadowbanned', evidence: null }],
+    current_session: null,
+  }),
+  downloadRunsCsv: vi.fn(),
 }))
 
 vi.mock('../api/platforms', () => ({
@@ -128,26 +144,28 @@ describe('TasksPage', () => {
     const Wrapper = createWrapper()
     render(<Wrapper><TasksPage /></Wrapper>)
     await waitFor(() => {
-      expect(screen.getByText('Total Tasks')).toBeInTheDocument()
+      expect(screen.getByText('Total')).toBeInTheDocument()
       expect(screen.getByText('Running')).toBeInTheDocument()
     })
   })
 })
 
 describe('MonitoringPage', () => {
-  it('renders monitoring page', async () => {
+  it('lists each Reddit account with its run record', async () => {
     const Wrapper = createWrapper()
     render(<Wrapper><MonitoringPage /></Wrapper>)
     await waitFor(() => {
-      expect(screen.getByText('Total Bots')).toBeInTheDocument()
+      expect(screen.getAllByText('u/pilot_one').length).toBeGreaterThan(0)
+      expect(screen.getByText('3 / 9')).toBeInTheDocument()
     })
   })
 
-  it('shows fleet health', async () => {
+  it('shows when an account got blocked or shadowbanned', async () => {
     const Wrapper = createWrapper()
     render(<Wrapper><MonitoringPage /></Wrapper>)
     await waitFor(() => {
-      expect(screen.getByText('Fleet Health')).toBeInTheDocument()
+      expect(screen.getByText('checked by hand: shadowbanned')).toBeInTheDocument()
+      expect(screen.getByText('state active -> shadowbanned (manual)')).toBeInTheDocument()
     })
   })
 })

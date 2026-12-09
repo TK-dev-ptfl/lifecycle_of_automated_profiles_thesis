@@ -22,10 +22,13 @@ own modules.
 """
 from app.workers.pipeline_scheduler import pipeline_scheduler as _pipeline_scheduler
 from app.workers.proxy_refresher import proxy_refresher as _proxy_refresher
+from app.workers.task_runner import task_runner as _task_runner
 
 WORKERS = {
     _proxy_refresher.name: _proxy_refresher,
     _pipeline_scheduler.name: _pipeline_scheduler,
+    # Executes running tasks on their accounts (app.tasks).
+    _task_runner.name: _task_runner,
 }
 
 __all__ = ["WORKERS"]

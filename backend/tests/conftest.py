@@ -125,12 +125,10 @@ async def auth_headers(client):
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest_asyncio.fixture
-async def platform(client, auth_headers, db_session):
-    resp = await client.post(
-        "/api/platforms",
-        json={"name": "simulation", "display_name": "Simulation", "is_enabled": True},
-        headers=auth_headers,
-    )
-    assert resp.status_code == 201
-    return resp.json()
+@pytest.fixture
+def platform():
+    """Reddit, the one platform. Platforms are no longer rows behind an API
+    (removed in 9eacbfb, "platform removal"); bots and tasks default to the
+    fixed Reddit id from app.constants."""
+    from app.constants import REDDIT_PLATFORM_ID, REDDIT_PLATFORM_NAME
+    return {"id": str(REDDIT_PLATFORM_ID), "name": REDDIT_PLATFORM_NAME.lower(), "display_name": REDDIT_PLATFORM_NAME}

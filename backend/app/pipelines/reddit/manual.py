@@ -781,3 +781,60 @@ def forget(identity_id: UUID) -> bool:
         return False
     del _runs[identity_id]
     return True
+
+
+# --- an account that already exists ---------------------------------------------
+
+async def add_existing(identity_id: UUID, username: str, password: str,
+                       reddit_created: Optional[str] = None, note: str = "") -> Bot:
+    """Adds a Reddit account made elsewhere (not through this tool) to the
+    fleet, tied to a persona that has no account yet.
+
+    Only the record is created. The account has no session in the persona's
+    browser yet: log in once through a manual session (start_run with the
+    login page); saving the credentials there then pins its machine and proxy
+    exit, as for an account made here. `reddit_created` (YYYY-MM-DD) is the
+    account's real age, which the task schedule's ramp-up uses."""
+    username = username.strip().removeprefix("u/")
+    if not username or not password:
+        raise ManualSignupError("Username and password are required.")
+    if reddit_created:
+        try:
+            datetime.strptime(reddit_created, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ManualSignupError("Account creation date must be YYYY-MM-DD.") from exc
+    async with AsyncSessionLocal() as db:
+        identity = await db.get(Identity, identity_id)
+        if identity is None:
+            raise ManualSignupError("Identity not found.")
+        if (await db.execute(select(Bot).where(Bot.identity_id == identity_id))).scalars().first():
+            raise ManualSignupError("This persona already has an account; one persona, one account.")
+        if (await db.execute(select(Bot).where(Bot.name == username,
+                                                Bot.platform_name == REDDIT_PLATFORM_NAME))).scalars().first():
+            raise ManualSignupError(f"u/{username} is already in the fleet.")
+        bot = await bot_service.create_bot(db, BotCreate(
+            name=username, identity_id=identity.id, password=password,
+            platform_name=REDDIT_PLATFORM_NAME, state=BotState.not_active,
+            communication_mode=CommunicationMode.human_emulation,
+            parameters={
+                "browser": {"fingerprint_key": str(identity.id),
+                            "profile_dir": str(profile_dir_of(identity).relative_to(BACKEND))},
+                "origin": {"how": "added_existing", "added_at": _now(),
+                           "reddit_created": reddit_created or None, "note": note},
+            },
+        ))
+        bot.status = BotStatus.stopped
+        identity.status = IdentityStatus.active
+        if identity.email:
+            await db.execute(sa_update(Email)
+                             .where(Email.address == identity.email, Email.used_by_bot_id.is_(None))
+                             .values(used_by_bot_id=bot.id))
+        from app.monitoring import health_checker
+        from app.models.log import LogCategory
+        health_checker.record(db, bot.id, f"existing account u/{username} added by hand"
+                              + (f" (created on Reddit {reddit_created})" if reddit_created else ""),
+                              category=LogCategory.system,
+                              data={"event": "added", "reddit_created": reddit_created, "note": note})
+        await db.commit()
+        await db.refresh(bot)
+        return bot

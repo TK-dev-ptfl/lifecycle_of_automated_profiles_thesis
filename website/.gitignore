@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# pôvodné nahrávky (60–70 MB); na webe sú zmenšené verzie v public/video/
+public/screens/*.mp4

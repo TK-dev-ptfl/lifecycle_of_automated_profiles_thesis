@@ -1,6 +1,22 @@
 import { api } from './client'
 import type { Task, Bot } from '../types'
 
+// Algorithms a task can run (backend: app/tasks/types).
+export interface TaskAlgorithm {
+  key: string
+  label: string
+  task_type: string
+  method: string
+  platform: string
+  description: string
+  default_payload: Record<string, unknown>
+}
+
+export const getTaskAlgorithms = async () => {
+  const { data } = await api.get<TaskAlgorithm[]>('/api/tasks/algorithms')
+  return data
+}
+
 export const getTasks = async () => {
   const { data } = await api.get<Task[]>('/api/tasks')
   return data

@@ -215,6 +215,12 @@ class Fingerprint:
                 tags.append("en-US")
             if lang not in tags:
                 tags.append(lang)
+        # Edge always keeps en-US in its language list and appends it to
+        # whatever --accept-lang says (seen on Edge 158 with en-GB: the page,
+        # workers and headers all report en-GB, en, en-US). Claim what the
+        # engine will actually present.
+        if self.channel.startswith("msedge") and "en-US" not in tags:
+            tags.append("en-US")
         return tuple(tags)
 
     @property

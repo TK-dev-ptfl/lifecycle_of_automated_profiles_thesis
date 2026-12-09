@@ -23,6 +23,8 @@ from app.utilities.runtime import browser_launch_blocked_reason
 from app.services.identity_service import PROXY_TEST_BATCH_SIZE
 from app.workers.pipeline_scheduler import DEFAULT_CONCURRENCY, pipeline_scheduler
 from app.workers.proxy_refresher import proxy_refresher
+from app.workers.task_runner import task_runner
+from app.routers.monitoring import router as monitoring_router
 
 
 async def _ensure_sqlite_compat_columns() -> None:
@@ -132,9 +134,13 @@ async def lifespan(app: FastAPI):
         )
 
     proxy_refresher.start()
+    # The task runner starts too, but does nothing until a task is set to
+    # running from the Tasks page: that is the decision to let accounts act.
+    task_runner.start()
     try:
         yield
     finally:
+        await task_runner.stop()
         await pipeline_scheduler.stop()
         await proxy_refresher.stop()
 
@@ -162,6 +168,7 @@ app.include_router(emails_router)
 app.include_router(sandboxes_router)
 app.include_router(workers_router)
 app.include_router(reddit_manual_router)
+app.include_router(monitoring_router)
 
 
 @app.get("/health")

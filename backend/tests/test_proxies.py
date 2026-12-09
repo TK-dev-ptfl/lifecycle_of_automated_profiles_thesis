@@ -47,7 +47,11 @@ async def test_bulk_create_proxies(client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_test_proxy(client, auth_headers):
+async def test_test_proxy(client, auth_headers, monkeypatch):
+    # The health check itself goes to the network; here only the endpoint's
+    # bookkeeping is tested, with the check answering "alive".
+    from app.services import proxy_service
+    monkeypatch.setattr(proxy_service, "check_proxy_health", lambda *a, **k: True)
     create = await client.post("/api/proxies", json=PROXY_DATA, headers=auth_headers)
     proxy_id = create.json()["id"]
     resp = await client.post(f"/api/proxies/{proxy_id}/test", headers=auth_headers)

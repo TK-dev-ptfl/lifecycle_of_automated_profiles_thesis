@@ -6,6 +6,7 @@ import { createEmail, getEmailPlatforms } from '../../api/emails'
 import { continuePipeline, getAllPipelineStatus, type PipelineProxyInfo, type PipelineStatus } from '../../api/identities'
 import { Button } from '../../components/ui/Button'
 import RedditManualCreation from './RedditManualCreation'
+import { EmailPipelineLogsCard, WorkersCard } from './EmailWorkers'
 import type { Bot } from '../../types'
 
 function saveProgress(p: ProgressMap) { localStorage.setItem('pipeline_progress_v2', JSON.stringify(p)) }
@@ -2048,6 +2049,8 @@ export default function PipelinesPage() {
               <p className="text-sm text-gray-500">No verification pipeline defined for this provider.</p>
             </div>
           )}
+          <WorkersCard />
+          <EmailPipelineLogsCard />
         </>
       )}
     </div>

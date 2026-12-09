@@ -34,6 +34,26 @@ def _fail(exc: manual.ManualSignupError, status: int = 409):
     raise HTTPException(status_code=status, detail=str(exc))
 
 
+class ExistingAccountRequest(BaseModel):
+    identity_id: UUID
+    username: str
+    password: str
+    # YYYY-MM-DD, when the account was made on Reddit (its real age).
+    reddit_created: Optional[str] = None
+    note: str = ""
+
+
+@router.post("/existing", status_code=201)
+async def add_existing(body: ExistingAccountRequest, _: str = Depends(get_current_user)):
+    """A Reddit account made elsewhere, added to the fleet by hand (Fleet page)."""
+    try:
+        bot = await manual.add_existing(body.identity_id, body.username, body.password,
+                                        body.reddit_created, body.note)
+    except manual.ManualSignupError as exc:
+        _fail(exc)
+    return {"bot_id": str(bot.id), "username": bot.name}
+
+
 @router.get("")
 async def list_runs(_: str = Depends(get_current_user)):
     return manual.list_runs()

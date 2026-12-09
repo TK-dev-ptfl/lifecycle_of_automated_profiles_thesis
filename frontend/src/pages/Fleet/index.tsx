@@ -14,6 +14,7 @@ import { Card } from '../../components/ui/Card'
 import type { Bot, BotStatus, Task } from '../../types'
 import { formatDistanceToNow } from 'date-fns'
 import { ALGORITHM_CATALOGUE } from '../../data/algorithms'
+import { AddExistingAccount } from './AddExistingAccount'
 
 type OpMode = 'running_task' | 'in_pipeline' | 'not_running' | 'blocked'
 
@@ -96,6 +97,7 @@ export default function FleetPage() {
   const qc = useQueryClient()
   const [selected, setSelected] = useState<string[]>([])
   const [showCreate, setShowCreate] = useState(false)
+  const [showExisting, setShowExisting] = useState(false)
   const [newBot, setNewBot] = useState({ platform_id: 'a0000000-0000-0000-0000-000000000001', identity_id: '' })
   const [filters, setFilters] = useState({ status: '' })
 
@@ -299,6 +301,7 @@ export default function FleetPage() {
             </div>
           )}
 
+          <Button variant="secondary" onClick={() => setShowExisting(true)}>+ Add existing Reddit account</Button>
           <Button onClick={() => setShowCreate(true)}>+ New Bot</Button>
         </div>
 
@@ -313,6 +316,8 @@ export default function FleetPage() {
           emptyMessage="No bots yet — create your first one"
         />
       </Card>
+
+      <AddExistingAccount isOpen={showExisting} onClose={() => setShowExisting(false)} identities={identities} bots={bots} />
 
       <Modal
         title="Create New Bot"

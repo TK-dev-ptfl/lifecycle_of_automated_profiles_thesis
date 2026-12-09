@@ -11,6 +11,14 @@ from app.models.task import TaskStatus
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
 
+@router.get("/algorithms")
+async def list_algorithms(_: str = Depends(get_current_user)):
+    """The algorithms a task can run (app.tasks.types); a task names one in
+    payload["algorithm"]."""
+    from app.tasks import types
+    return types.describe()
+
+
 @router.get("", response_model=list[TaskResponse])
 async def list_tasks(db: AsyncSession = Depends(get_db), _: str = Depends(get_current_user)):
     return await task_service.get_tasks(db)
