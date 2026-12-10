@@ -1,6 +1,6 @@
 import { literature, type BibEntry } from "@/data/literature";
 import {
-  REPO, meta, nav, levels, timeline, u1, u1Figures, videos, materials,
+  REPO, meta, nav, levels, timeline, u1, u1Figures, videos, PDF, SLIDES_PDF,
   codeParts, codeLink, libraries, run,
 } from "@/data/content";
 
@@ -153,18 +153,10 @@ export default function Home() {
 
         <section id="materialy">
           <h2>Materiály</h2>
-          <p>Text práce je k dispozícii ako PDF; odkazy otvoria príslušnú časť.</p>
-          <ul className="cards">
-            {materials.map((m) => (
-              <li key={m.title}>
-                <b>{m.title}</b>
-                {m.text}
-                <span className="links">
-                  {m.links.map(([label, href]) => <a key={label} href={href}>{label}</a>)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <p>
+            <a className="btn" href={PDF}>Diplomová práca (PDF)</a>{" "}
+            <a className="btn" href={SLIDES_PDF}>Prezentácia – Projektový seminár 2 (PDF)</a>
+          </p>
         </section>
 
         <section id="literatura">

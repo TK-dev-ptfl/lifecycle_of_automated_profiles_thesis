@@ -10,8 +10,8 @@ export const meta = {
     "Ako blízko sa automatizované ovládanie prehliadača dostane k ľudskému správaniu a čo ho prezrádza? " +
     "Práca hľadá všeobecne použiteľný postup zľudšťovania správania a každú jeho zmenu meria proti " +
     "ľudským dátam a nezávislým detektorom.",
-  author: "doplniť", // TODO
-  supervisor: "doplniť", // TODO
+  author: "Tomáš Knepp", // TODO
+  supervisor: "RNDr. Damas Gruska, PhD", // TODO
 };
 
 export const nav = [
@@ -32,14 +32,14 @@ export const levels = [
   ["End-to-end", "dosiahnutie cieľa na neznámej stránke"],
 ] as const;
 
-// Dátumy podľa git histórie, kalendára v README a výskumného denníka (backend/research/human_behaviour/LOG.md).
+// Rovnaké ako kalendár „Priebeh práce“ v README.md (GitHub).
 export const timeline: { month: string; title: string; items: string[]; done: boolean }[] = [
   {
     month: "marec 2026",
     title: "Rešerš problematiky",
     items: [
-      "Prehľad literatúry o sociálnych botoch, ich detekcii a o tom, ako platformy obmedzujú automatizované účty.",
-      "Výber Redditu ako prvej platformy: otvorené API, možnosť testovať v súkromnom subreddite a karma ako merateľná miera dôveryhodnosti účtu.",
+      "Rešerš problematiky: sociálne boty, ich detekcia a obmedzenia platforiem.",
+      "Výber Redditu ako prvej platformy.",
     ],
     done: true,
   },
@@ -47,10 +47,7 @@ export const timeline: { month: string; title: string; items: string[]; done: bo
     month: "apríl 2026",
     title: "Návrh testovacieho prostredia",
     items: [
-      "Návrh architektúry: hierarchia úloha – algoritmus – metóda komunikácie a podporné služby (identity, e-maily, proxy).",
-      "Otestovanie hlavných knižníc (Playwright, praw) a príprava sandboxu.",
-      "Služby pre e-maily, proxy a správu identít.",
-      "Manuálne pipeline: vytvorenie a overenie e-mailovej schránky a registrácia účtu na Reddite.",
+      "Návrh testovacieho prostredia: hierarchia úloha – algoritmus – metóda komunikácie, služby pre identity, e-maily a proxy, manuálne pipeline.",
     ],
     done: true,
   },
@@ -58,9 +55,7 @@ export const timeline: { month: string; title: string; items: string[]; done: bo
     month: "máj 2026",
     title: "Dashboard a prvé kapitoly",
     items: [
-      "Serverová časť (FastAPI, SQLAlchemy) a webové rozhranie (React) na správu identít, e-mailov, proxy, flotily a úloh.",
-      "Manuálne zahrievanie účtov (warm-up pipeline).",
-      "Text kapitol Teoretické základy a Návrh testovacieho prostredia, prvá verzia prezentácie.",
+      "Serverová časť a webové rozhranie (dashboard), prvé kapitoly textu.",
     ],
     done: true,
   },
@@ -68,10 +63,7 @@ export const timeline: { month: string; title: string; items: string[]; done: bo
     month: "september 2026",
     title: "Automatizácia e-mailových schránok a proxy",
     items: [
-      "Automatizované vytváranie schránok na Tuta s manuálnou bránou pre CAPTCHA.",
-      "Dávkové spracovanie a plánovač, ktorý naraz spúšťa najviac 7 pipeline.",
-      "Platené proxy Webshare s pravidlom jeden účet – jedna IP adresa; test dostupnosti a vyraďovanie nefunkčných proxy.",
-      "Pracovníci na pozadí, ktorí priebežne dopĺňajú zásobník proxy.",
+      "Automatizované vytváranie e-mailových schránok s manuálnou bránou pre CAPTCHA, plánovač, platené proxy s pravidlom jeden účet – jedna IP adresa.",
     ],
     done: true,
   },
@@ -79,24 +71,17 @@ export const timeline: { month: string; title: string; items: string[]; done: bo
     month: "október 2026",
     title: "Správanie, konzistentná identita a bod obratu",
     items: [
-      "Behaviorálna vrstva: pohyb myši, písanie, skrolovanie a profil správania pre každú persónu (pokusy 0 a 1 generátora pohybu).",
-      "Automatizovaná registrácia na Reddite po overenie e-mailu (kroky 1–7).",
-      "Testovacia stránka s kontrolami správania a detektormi (CreepJS, rebrowser, reCAPTCHA v3) a robotická kontrola ako negatívny príklad.",
-      "Deterministický odtlačok prehliadača a trvalý profil prehliadača pre každú persónu.",
-      "Klasifikátor pohybov myši (náhodný les) trénovaný na verejných dátach ľudí a cudzích botov.",
-      "Bod obratu: registrácia neprechádzala ani s vyriešenou infraštruktúrou – prekážkou bolo správanie. Práca sa zamerala na systematické zľudšťovanie správania.",
-      "Social Lab: samostatná študijná stránka na zber ľudských dát so súhlasom účastníkov a so šifrovaným ukladaním.",
+      "Behaviorálna vrstva (myš, písanie, skrolovanie, profil persóny), automatizovaná registrácia, konzistentný odtlačok prehliadača, testovacia stránka s detektormi, klasifikátor pohybov myši.",
+      "Bod obratu: prekážkou je správanie.",
+      "Vznik Social Lab.",
     ],
     done: true,
   },
   {
     month: "november 2026",
-    title: "Rešerš ľudského správania a návrh výskumu",
+    title: "Prieskum ľudského správania a návrh výskumu",
     items: [
-      "Systematická rešerš (PRISMA 2020, Kitchenham, Wohlin): sedem vrstiev, ktoré detektory sledujú, približne 40 nameraných ľudských hodnôt a zoznam toho, čo literatúra nepozná.",
-      "Model správania postavený na publikovaných hodnotách; každá hodnota má uvedený zdroj (pokus 2: sigma-lognormálny model pohybu).",
-      "Ručné vytváranie účtov, kontrola persóny pred každou reláciou, stále zapnuté proxy a poloha IP adresy (MaxMind).",
-      "Návrh výskumu na štyroch úrovniach: jednotky, úlohy, integrácia a end-to-end.",
+      "Systematický prieskum ľudského správania, návrh výskumu na štyroch úrovniach.",
     ],
     done: true,
   },
@@ -104,25 +89,9 @@ export const timeline: { month: string; title: string; items: string[]; done: bo
     month: "december 2026",
     title: "Prvé výsledky a text práce",
     items: [
-      "Jednotkový test U1: tri pokusy generátora pohybu proti 1 500 ľudským pohybom. Uznanie za človeka stúplo zo 4 % na 99 %, AUC kleslo z 0,999 na 0,961.",
-      "Spúšťanie úloh podľa denného rytmu persóny, sledovanie stavu účtov a export záznamov do CSV.",
-      "Predregistrácia pilotného experimentu: prežijú plne pripravené persóny vytvorenie účtu na Reddite?",
-      "Text práce: úvod, abstrakt, metodika, návrh a implementácia, výskum (U1); prečistený zoznam literatúry.",
-      "Webová stránka projektu s ukážkami.",
+      "Prvý jednotkový test (pohyb myšou) v niekoľkých iteráciách, spúšťanie úloh a monitoring účtov, text práce, web projektu.",
     ],
     done: true,
-  },
-  {
-    month: "ďalej",
-    title: "Plán",
-    items: [
-      "Pokus 3 generátora pohybu: zakrivenie dráhy podľa ľudí.",
-      "Ďalšie jednotky: klik, písanie, skrolovanie a čítanie (U2–U5).",
-      "Testy úloh, integračné a end-to-end testy.",
-      "Zber ľudských dát cez Social Lab.",
-      "Kapitoly Diskusia a Záver.",
-    ],
-    done: false,
   },
 ];
 
@@ -130,9 +99,6 @@ export const u1 = {
   head: ["Generátor", "Uznaný za človeka", "AUC", "Priamosť", "Vrchol rýchlosti"],
   rows: [
     { cells: ["ľudia (referencia)", "100 %", "0,5", "0,84", "0,23"], kind: "ref" },
-    { cells: ["priamka (Playwright)", "0 %", "1,000", "1,00", "–"] },
-    { cells: ["BeCAPTCHA, metóda 1", "0 %", "1,000", "0,99", "–"] },
-    { cells: ["WindMouse", "29 %", "0,991", "0,98", "–"] },
     { cells: ["pokus 0: Bézierova krivka", "4 %", "0,999", "0,98", "0,50"] },
     { cells: ["pokus 1: Fitts + minimálne trhnutie", "87 %", "0,964", "0,96", "0,44"] },
     { cells: ["pokus 2: sigma-lognormálny model", "99 %", "0,961", "0,94", "0,28"], kind: "best" },
@@ -178,50 +144,8 @@ export const videos = [
   },
 ];
 
-// PDF patria do public/materialy/. Odkazy #page=N otvoria PDF na danej strane.
-const PDF = "/materialy/diplomovka.pdf";
-export const materials: { title: string; text: string; links: [string, string][] }[] = [
-  {
-    title: "Celá práca (PDF)",
-    text: "Aktuálna verzia textu diplomovej práce",
-    links: [["otvoriť PDF", PDF]],
-  },
-  {
-    title: "1. Súvislá kapitola",
-    text: "Kapitola 1: Teoretické základy a súvisiace práce",
-    links: [["kapitola 1 v PDF", `${PDF}#page=21`]],
-  },
-  {
-    title: "2. Úvodné strany",
-    text: "Titulná strana, čestné vyhlásenie, abstrakt SK/EN, obsah",
-    links: [["úvodné strany v PDF", `${PDF}#page=1`]],
-  },
-  {
-    title: "3. Názvy kapitol",
-    text: "Úvod · Teoretické základy a súvisiace práce · Cieľ práce · Metodika · Návrh a implementácia testovacieho prostredia · Výskum a výsledky · Diskusia · Záver · Príloha A: Používateľská príručka",
-    links: [["obsah v PDF", `${PDF}#page=11`]],
-  },
-  {
-    title: "4. Zoznam literatúry",
-    text: "Zoznam literatúry práce",
-    links: [["literatúra v PDF", `${PDF}#page=57`], ["zoznam na tejto stránke", "#literatura"]],
-  },
-  {
-    title: "5. Vlastná práca",
-    text: "Metodika, návrh a implementácia testovacieho prostredia, výskum a výsledky",
-    links: [
-      ["metodika", `${PDF}#page=33`],
-      ["návrh a implementácia", `${PDF}#page=37`],
-      ["výskum a výsledky", `${PDF}#page=49`],
-      ["videoukážky", "#ukazka"],
-    ],
-  },
-  {
-    title: "Prezentácia",
-    text: "Projektový seminár 2",
-    links: [["PDF", "/materialy/prezentacia.pdf"]],
-  },
-];
+export const PDF = "/materialy/diplomovka.pdf";
+export const SLIDES_PDF = "/materialy/prezentacia-ps2.pdf";
 
 export const codeParts: [string, string][] = [
   ["serverová časť, REST API", "backend/app"],
