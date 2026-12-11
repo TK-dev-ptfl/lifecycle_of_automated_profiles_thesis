@@ -14,10 +14,10 @@ export const literature: BibGroup[] = [
         "authors": "Isuru Ariyarathne et al.",
         "year": "2026",
         "title": "Behavior Change as a Signal for Identifying Social Media Manipulation",
-        "venue": "arXiv preprint arXiv:2603.03128",
-        "note": "Prijaté na ACM Web Science Conference 2026",
-        "details": "",
-        "url": "https://arxiv.org/abs/2603.03128"
+        "venue": "Proceedings of the 18th ACM Web Science Conference (WebSci '26)",
+        "note": "",
+        "details": "s. 349–358",
+        "url": "https://doi.org/10.1145/3795766.3799748"
       },
       {
         "key": "jarad2026tls",
@@ -108,10 +108,10 @@ export const literature: BibGroup[] = [
         "authors": "Kristina Radivojevic, Nicholas Clark a Paul Brenner",
         "year": "2024",
         "title": "LLMs Among Us: Generative AI Participating in Digital Discourse",
-        "venue": "arXiv preprint arXiv:2402.07940",
+        "venue": "Proceedings of the AAAI Symposium Series",
         "note": "",
-        "details": "",
-        "url": "https://arxiv.org/abs/2402.07940"
+        "details": "3(1), s. 209–218",
+        "url": "https://doi.org/10.1609/aaaiss.v3i1.31202"
       },
       {
         "key": "venugopalan2024fpinconsistent",
@@ -119,10 +119,10 @@ export const literature: BibGroup[] = [
         "authors": "Hari Venugopalan et al.",
         "year": "2025",
         "title": "FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot Traffic",
-        "venue": "arXiv preprint arXiv:2406.07647",
+        "venue": "Proceedings of the 2025 ACM Internet Measurement Conference (IMC '25)",
         "note": "",
-        "details": "",
-        "url": "https://arxiv.org/abs/2406.07647"
+        "details": "s. 134–149",
+        "url": "https://doi.org/10.1145/3730567.3732919"
       },
       {
         "key": "le2022socialbots",
