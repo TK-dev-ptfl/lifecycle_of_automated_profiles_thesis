@@ -42,6 +42,17 @@ export const literature: BibGroup[] = [
         "url": "https://arxiv.org/abs/2406.07647"
       },
       {
+        "key": "acien2022becaptcha",
+        "n": 15,
+        "authors": "Alejandro Acien et al.",
+        "year": "2022",
+        "title": "BeCAPTCHA-Mouse: Synthetic Mouse Trajectories and Improved Bot Detection",
+        "venue": "Pattern Recognition",
+        "note": "",
+        "details": "127, s. 108643",
+        "url": "https://doi.org/10.1016/j.patcog.2022.108643"
+      },
+      {
         "key": "nilforushan2026darkagent",
         "n": null,
         "authors": "Parsa Nilforushan et al.",
@@ -62,17 +73,6 @@ export const literature: BibGroup[] = [
         "note": "",
         "details": "",
         "url": "https://arxiv.org/abs/2207.13394"
-      },
-      {
-        "key": "khan2024mousesurvey",
-        "n": null,
-        "authors": "Simon Khan et al.",
-        "year": "2024",
-        "title": "Mouse Dynamics Behavioral Biometrics: A Survey",
-        "venue": "ACM Computing Surveys",
-        "note": "",
-        "details": "56(6), s. 1–33",
-        "url": "https://doi.org/10.1145/3640311"
       }
     ]
   },
@@ -200,17 +200,6 @@ export const literature: BibGroup[] = [
         "note": "",
         "details": "2(3), s. 24:1–24:26",
         "url": "https://doi.org/10.1145/3447815"
-      },
-      {
-        "key": "acien2022becaptcha",
-        "n": 15,
-        "authors": "Alejandro Acien et al.",
-        "year": "2022",
-        "title": "BeCAPTCHA-Mouse: Synthetic Mouse Trajectories and Improved Bot Detection",
-        "venue": "Pattern Recognition",
-        "note": "",
-        "details": "127, s. 108643",
-        "url": "https://doi.org/10.1016/j.patcog.2022.108643"
       },
       {
         "key": "killourhy2009keystroke",
