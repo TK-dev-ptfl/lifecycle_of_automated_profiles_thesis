@@ -42,6 +42,28 @@ export const literature: BibGroup[] = [
         "url": "https://arxiv.org/abs/2406.07647"
       },
       {
+        "key": "nilforushan2026darkagent",
+        "n": null,
+        "authors": "Parsa Nilforushan et al.",
+        "year": "2026",
+        "title": "Are Web Agents Still Detectable? Stress-Testing Bot Defenses with Coordinated Evasion",
+        "venue": "arXiv preprint arXiv:2611.31962",
+        "note": "",
+        "details": "",
+        "url": "https://arxiv.org/abs/2611.31962"
+      },
+      {
+        "key": "dealcala2023becaptchatype",
+        "n": null,
+        "authors": "Daniel DeAlcala et al.",
+        "year": "2023",
+        "title": "BeCAPTCHA-Type: Biometric Keystroke Data Generation for Improved Bot Detection",
+        "venue": "Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)",
+        "note": "",
+        "details": "",
+        "url": "https://arxiv.org/abs/2207.13394"
+      },
+      {
         "key": "khan2024mousesurvey",
         "n": null,
         "authors": "Simon Khan et al.",
@@ -51,28 +73,6 @@ export const literature: BibGroup[] = [
         "note": "",
         "details": "56(6), s. 1–33",
         "url": "https://doi.org/10.1145/3640311"
-      },
-      {
-        "key": "salthouse1986typing",
-        "n": null,
-        "authors": "Timothy A. Salthouse",
-        "year": "1986",
-        "title": "Perceptual, Cognitive, and Motoric Aspects of Transcription Typing",
-        "venue": "Psychological Bulletin",
-        "note": "",
-        "details": "99(3), s. 303–319",
-        "url": "https://doi.org/10.1037/0033-2909.99.3.303"
-      },
-      {
-        "key": "milisavljevic2021eyemouse",
-        "n": null,
-        "authors": "Alexandre Milisavljevic et al.",
-        "year": "2021",
-        "title": "Similarities and Differences Between Eye and Mouse Dynamics During Web Pages Exploration",
-        "venue": "Frontiers in Psychology",
-        "note": "",
-        "details": "12, s. 554595",
-        "url": "https://doi.org/10.3389/fpsyg.2021.554595"
       }
     ]
   },
