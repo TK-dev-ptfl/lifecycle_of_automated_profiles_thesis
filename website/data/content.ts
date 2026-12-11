@@ -110,10 +110,7 @@ export const u1Figures = [
     file: "/screens/u1_drahy.svg",
     caption: "Normalizované dráhy pohybov (40 na panel): ľudia vs. pokusy 0–2. Pokusy sa postupne odkláňajú od priamky, ľudské dráhy sú však stále krivšie.",
   },
-  {
-    file: "/screens/u1_vrchol.svg",
-    caption: "Poloha vrcholu rýchlosti v rámci pohybu. Človek zrýchli skoro a dlho dobieha (≈ 0,23); pokus 0 má vrchol v strede, pokus 2 sa ľuďom približuje.",
-  },
+  
   {
     file: "/screens/u1_tabulka.png",
     caption: "Súhrn pokusov U1: rozhodnutie pred testom, výsledok a interpretácia.",
@@ -146,6 +143,7 @@ export const videos = [
 
 export const PDF = "/materialy/diplomovka.pdf";
 export const SLIDES_PDF = "/materialy/prezentacia-ps2.pdf";
+export const BIB = "/bib/literatura.bib";
 
 export const codeParts: [string, string][] = [
   ["serverová časť, REST API", "backend/app"],

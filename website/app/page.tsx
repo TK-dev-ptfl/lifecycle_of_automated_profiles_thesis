@@ -1,6 +1,6 @@
 import { literature, type BibEntry } from "@/data/literature";
 import {
-  REPO, meta, nav, levels, timeline, u1, u1Figures, videos, PDF, SLIDES_PDF,
+  REPO, meta, nav, levels, timeline, u1, u1Figures, videos, PDF, SLIDES_PDF, BIB,
   codeParts, codeLink, libraries, run,
 } from "@/data/content";
 
@@ -8,19 +8,36 @@ type Row = { cells: string[]; kind?: "ref" | "best" };
 
 function Bib({ items }: { items: BibEntry[] }) {
   return (
-    <ol className="bib">
+    <ul className="bib">
       {items.map((e) => (
         <li key={e.key}>
+          <span className="bib-n" title={e.n ? `Číslo v zozname literatúry práce` : "V práci zatiaľ necitované"}>
+            {e.n ? `[${e.n}]` : "[–]"}
+          </span>
           {e.authors && <>{e.authors.replace(/\.$/, "")}. </>}
           {e.year && <>({e.year}). </>}
-          <i>{e.title}</i>.
+          {e.url ? (
+            <a href={e.url} target="_blank" rel="noopener noreferrer"><i>{e.title}</i></a>
+          ) : (
+            <i>{e.title}</i>
+          )}.
           {e.venue && <> {e.venue}</>}
           {e.details && <>, {e.details}</>}
           {(e.venue || e.details) && "."}
-          {e.url && <> <a href={e.url}>{e.url.replace(/^https?:\/\//, "")}</a></>}
+          {e.note && <> {e.note}.</>}
+          {e.url && (
+            <>
+              {" "}
+              <a className="bib-link" href={e.url} target="_blank" rel="noopener noreferrer">
+                {e.url.startsWith("https://doi.org/") ? `DOI: ${e.url.slice(16)}`
+                  : e.url.startsWith("https://arxiv.org/abs/") ? `arXiv: ${e.url.slice(22)}`
+                  : e.url.replace(/^https?:\/\//, "")}
+              </a>
+            </>
+          )}
         </li>
       ))}
-    </ol>
+    </ul>
   );
 }
 
@@ -155,21 +172,26 @@ export default function Home() {
           <h2>Materiály</h2>
           <p>
             <a className="btn" href={PDF}>Diplomová práca (PDF)</a>{" "}
-            <a className="btn" href={SLIDES_PDF}>Prezentácia – Projektový seminár 2 (PDF)</a>
+            <a className="btn" href={SLIDES_PDF}>Prezentácia – Projektový seminár 2 (PDF)</a>{" "}
+            <a className="btn" href={BIB}>Literatúra (BibTeX)</a>
           </p>
         </section>
 
         <section id="literatura">
           <h2>Zoznam literatúry</h2>
           <p>
-            Zdroje citované v práci (aj v{" "}
-            <a href="/materialy/diplomovka.pdf#page=57">PDF práce</a>), rozdelené na vedecké práce
-            a ostatné zdroje.
+            Zdroje práce rozdelené podľa toho, ako ich práca používa. Číslo v zátvorke zodpovedá
+            zoznamu literatúry v{" "}
+            <a href={`${PDF}#page=53`}>PDF práce</a>, [–] označuje zdroj, ktorý v práci zatiaľ nie je
+            citovaný. Názov aj odkaz za záznamom vedú na originál (DOI, arXiv alebo web).
+            Celý zoznam v BibTeX: <a href={BIB}>literatura.bib</a>.
           </p>
-          <h3>Vedecké články a práce ({literature.science.length})</h3>
-          <Bib items={literature.science} />
-          <h3>Dokumentácia, nástroje a webové zdroje ({literature.other.length})</h3>
-          <Bib items={literature.other} />
+          {literature.map((g) => (
+            <div key={g.id}>
+              <h3>{g.id}. {g.title} ({g.items.length})</h3>
+              <Bib items={g.items} />
+            </div>
+          ))}
         </section>
 
         <section id="kod">
