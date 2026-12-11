@@ -31,15 +31,15 @@ export const literature: BibGroup[] = [
         "url": "https://arxiv.org/abs/2602.09606"
       },
       {
-        "key": "acien2022becaptcha",
-        "n": 15,
-        "authors": "Alejandro Acien et al.",
-        "year": "2022",
-        "title": "BeCAPTCHA-Mouse: Synthetic Mouse Trajectories and Improved Bot Detection",
-        "venue": "Pattern Recognition",
+        "key": "venugopalan2024fpinconsistent",
+        "n": 9,
+        "authors": "Hari Venugopalan et al.",
+        "year": "2025",
+        "title": "FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot Traffic",
+        "venue": "Proceedings of the 2025 ACM Internet Measurement Conference (IMC '25)",
         "note": "",
-        "details": "127, s. 108643",
-        "url": "https://doi.org/10.1016/j.patcog.2022.108643"
+        "details": "s. 134–149",
+        "url": "https://doi.org/10.1145/3730567.3732919"
       }
     ]
   },
@@ -114,17 +114,6 @@ export const literature: BibGroup[] = [
         "url": "https://doi.org/10.1609/aaaiss.v3i1.31202"
       },
       {
-        "key": "venugopalan2024fpinconsistent",
-        "n": 9,
-        "authors": "Hari Venugopalan et al.",
-        "year": "2025",
-        "title": "FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot Traffic",
-        "venue": "Proceedings of the 2025 ACM Internet Measurement Conference (IMC '25)",
-        "note": "",
-        "details": "s. 134–149",
-        "url": "https://doi.org/10.1145/3730567.3732919"
-      },
-      {
         "key": "le2022socialbots",
         "n": 10,
         "authors": "Thai Le, Long Tran-Thanh a Dongwon Lee",
@@ -178,6 +167,17 @@ export const literature: BibGroup[] = [
         "note": "",
         "details": "2(3), s. 24:1–24:26",
         "url": "https://doi.org/10.1145/3447815"
+      },
+      {
+        "key": "acien2022becaptcha",
+        "n": 15,
+        "authors": "Alejandro Acien et al.",
+        "year": "2022",
+        "title": "BeCAPTCHA-Mouse: Synthetic Mouse Trajectories and Improved Bot Detection",
+        "venue": "Pattern Recognition",
+        "note": "",
+        "details": "127, s. 108643",
+        "url": "https://doi.org/10.1016/j.patcog.2022.108643"
       },
       {
         "key": "killourhy2009keystroke",
