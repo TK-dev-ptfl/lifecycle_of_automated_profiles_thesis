@@ -31,17 +31,6 @@ export const literature: BibGroup[] = [
         "url": "https://arxiv.org/abs/2602.09606"
       },
       {
-        "key": "venugopalan2024fpinconsistent",
-        "n": 9,
-        "authors": "Hari Venugopalan et al.",
-        "year": "2025",
-        "title": "FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot Traffic",
-        "venue": "arXiv preprint arXiv:2406.07647",
-        "note": "",
-        "details": "",
-        "url": "https://arxiv.org/abs/2406.07647"
-      },
-      {
         "key": "acien2022becaptcha",
         "n": 15,
         "authors": "Alejandro Acien et al.",
@@ -51,28 +40,6 @@ export const literature: BibGroup[] = [
         "note": "",
         "details": "127, s. 108643",
         "url": "https://doi.org/10.1016/j.patcog.2022.108643"
-      },
-      {
-        "key": "nilforushan2026darkagent",
-        "n": null,
-        "authors": "Parsa Nilforushan et al.",
-        "year": "2026",
-        "title": "Are Web Agents Still Detectable? Stress-Testing Bot Defenses with Coordinated Evasion",
-        "venue": "arXiv preprint arXiv:2611.31962",
-        "note": "",
-        "details": "",
-        "url": "https://arxiv.org/abs/2611.31962"
-      },
-      {
-        "key": "dealcala2023becaptchatype",
-        "n": null,
-        "authors": "Daniel DeAlcala et al.",
-        "year": "2023",
-        "title": "BeCAPTCHA-Type: Biometric Keystroke Data Generation for Improved Bot Detection",
-        "venue": "Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)",
-        "note": "",
-        "details": "",
-        "url": "https://arxiv.org/abs/2207.13394"
       }
     ]
   },
@@ -145,6 +112,17 @@ export const literature: BibGroup[] = [
         "note": "",
         "details": "",
         "url": "https://arxiv.org/abs/2402.07940"
+      },
+      {
+        "key": "venugopalan2024fpinconsistent",
+        "n": 9,
+        "authors": "Hari Venugopalan et al.",
+        "year": "2025",
+        "title": "FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot Traffic",
+        "venue": "arXiv preprint arXiv:2406.07647",
+        "note": "",
+        "details": "",
+        "url": "https://arxiv.org/abs/2406.07647"
       },
       {
         "key": "le2022socialbots",
