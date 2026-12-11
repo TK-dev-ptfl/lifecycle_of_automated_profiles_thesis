@@ -36,9 +36,9 @@ export const levels = [
 export const timeline: { month: string; title: string; items: string[]; done: boolean }[] = [
   {
     month: "marec 2026",
-    title: "Rešerš problematiky",
+    title: "Prieskum problematiky",
     items: [
-      "Rešerš problematiky: sociálne boty, ich detekcia a obmedzenia platforiem.",
+      "Prieskum problematiky: sociálne boty, ich detekcia a obmedzenia platforiem.",
       "Výber Redditu ako prvej platformy.",
     ],
     done: true,
